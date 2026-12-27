@@ -5,7 +5,7 @@
 import os from 'node:os';
 import { RecordTable } from '../core/table.mjs';
 import { homeDir, pathFor } from './paths.mjs';
-import { sqliteFileKey as opencodeKey } from './sqlite-files.mjs';
+import { openSqliteReadOnly, sqliteFileKey as opencodeKey } from './sqlite-files.mjs';
 
 export { opencodeKey };
 
@@ -59,8 +59,7 @@ export async function readOpencodeDb({ fs, path, key, names, prior = null, reset
   let db;
   try {
     const size = (await fs.stat(path)).size;
-    db = new DatabaseSync(path, { readOnly: true });
-    db.exec('PRAGMA busy_timeout = 2000');
+    db = openSqliteReadOnly(DatabaseSync, path, (conn) => conn.exec('PRAGMA busy_timeout = 2000'));
     const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name));
     const schema = tables.has('session_v2') && tables.has('session_message') ? V2 : tables.has('session') && tables.has('message') ? V1 : null;
     let full = reset || prior === null || (prior.size !== undefined && size < prior.size);
