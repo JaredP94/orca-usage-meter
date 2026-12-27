@@ -1953,7 +1953,7 @@ function trim(x) {
 
 // src/core/provider-names.mjs
 // Agent names for the panel and worker, keyed by the `provider` column of a usage record.
-const PROVIDER_LABELS = Object.freeze({ claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity CLI' })
+const PROVIDER_LABELS = Object.freeze({ claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity CLI', pi: 'Pi' })
 
 function providerLabel(provider, fallback = provider) {
   return Object.hasOwn(PROVIDER_LABELS, provider) ? PROVIDER_LABELS[provider] : fallback
@@ -3195,7 +3195,7 @@ function hBars(items, { width = 360, row = 24, labelW = Math.min(180, Math.max(1
   return svg(width, items.length * row, body, label)
 }
 
-const PROVIDER_COLORS = { claude: 'var(--s2)', codex: 'var(--s1)', opencode: 'var(--s3)', antigravity: 'var(--s4)' }
+const PROVIDER_COLORS = { claude: 'var(--s2)', codex: 'var(--s1)', opencode: 'var(--s3)', antigravity: 'var(--s4)', pi: 'var(--s5)' }
 const providerColor = (p, i = 0) => PROVIDER_COLORS[p] ?? ['var(--s3)', 'var(--s4)', 'var(--s5)'][i % 3]
 
 // Monotone cubic (Fritsch–Carlson) path through points, so smoothing never overshoots below 0.
@@ -4812,7 +4812,7 @@ function sourceLabel(source) {
   const type = SOURCE_TYPE_KEYS.has(source.source) ? t(`src.type.${source.source}`) : t('src.type.extra')
   let id = name
   if (source.source === 'orca') id = (name === 'home' ? parts.at(-2) || name : name).slice(0, 8)
-  else if (name === 'home' || name === 'claude' || name === 'codex') id = parts.slice(-2).join('/')
+  else if (name === 'home' || name === 'claude' || name === 'codex' || source.provider === 'pi') id = parts.slice(-2).join('/')
   return `${provider} · ${type} · ${id}`
 }
 

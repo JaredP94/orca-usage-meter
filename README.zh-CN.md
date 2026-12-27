@@ -191,6 +191,7 @@ Usage Meter 会读取：
 
 - **Claude Code** 和 **Codex** 的会话记录；
 - 本机和 SSH 主机上的 **OpenCode**、**Antigravity CLI** 数据库；
+- 本机的 **Pi** 会话记录，读取 `~/.pi/agent/sessions` 或 `PI_CODING_AGENT_DIR`（仅用于全局和项目用量）；
 - **Linux / macOS SSH 主机**：在 **Settings → Plugins → Usage Meter** 的 **SSH hosts** 中显式添加，填写 `~/.ssh/config` 别名或 `user@host`；
 - 在相同位置添加的本地会话记录额外目录。
 
@@ -230,7 +231,7 @@ Usage Meter 只使用 Orca 公开的插件 API、公开的 Host API，以及用�
 
 - **Orca：** 1.4.248 或更高版本。
 - **平台：** Windows、macOS 和 Linux。
-- **Agent：** Claude Code、Codex、OpenCode、Antigravity CLI；每个都是可选的。
+- **Agent：** Claude Code、Codex、OpenCode、Antigravity CLI、Pi；每个都是可选的。
 - **远程来源：** SSH 主机需要 Linux 或 macOS，只支持密钥或 ssh-agent 登录。远程会话详情、标题回退以及 OpenCode/Antigravity 数据读取需要远端有带 `sqlite3` 的 Python 3。
 
 ## 更新日志

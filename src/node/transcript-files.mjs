@@ -166,7 +166,7 @@ export async function listTranscripts({ fs, platform = process.platform, roots, 
 
 // NTFS file IDs routinely exceed Number precision. Keep the exact identity from the same stat,
 // but give byte readers numeric sizes and preserve fractional milliseconds in existing cache keys.
-function transcriptStat(st) {
+export function transcriptStat(st) {
   if (typeof st.size !== 'bigint') return st;
   return {
     dev: st.dev, ino: st.ino, nlink: st.nlink,
@@ -185,7 +185,7 @@ function physicalId(path, st, platform) {
 }
 
 // 'dev:ino', or null when the stat has no trustworthy one. A file replaced by rename changes it.
-function inodeOf(st) {
+export function inodeOf(st) {
   return st && exactInteger(st.ino, 1) && exactInteger(st.dev, 0) ? `${st.dev}:${st.ino}` : null;
 }
 

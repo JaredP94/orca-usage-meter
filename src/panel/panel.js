@@ -253,7 +253,7 @@ function sourceLabel(source) {
   const type = SOURCE_TYPE_KEYS.has(source.source) ? t(`src.type.${source.source}`) : t('src.type.extra')
   let id = name
   if (source.source === 'orca') id = (name === 'home' ? parts.at(-2) || name : name).slice(0, 8)
-  else if (name === 'home' || name === 'claude' || name === 'codex') id = parts.slice(-2).join('/')
+  else if (name === 'home' || name === 'claude' || name === 'codex' || source.provider === 'pi') id = parts.slice(-2).join('/')
   return `${provider} · ${type} · ${id}`
 }
 

@@ -825,6 +825,15 @@ test('history empty state retains controls, source coverage and model options', 
 })
 
 
+test('the Pi source label includes the parent folder', async () => {
+  const { get } = await mountPanel((input) => {
+    const report = sampleReport(input.range, input.includeCache)
+    report.sources.push({ id: 'folder:pi', kind: 'folder', provider: 'pi', source: 'default', path: '/Users/neo/.pi/agent/sessions', label: 'sessions', state: 'ok', files: 1, records: 2, lastScanAt: null })
+    return report
+  })
+  assert.match(get('sources').innerHTML, /Pi · default · agent\/sessions/i)
+})
+
 test('source roots have distinct labels, omit undetected agents and retain visible warnings', async () => {
   const first = '/Users/neo/Library/Application Support/orca/codex-accounts/26d99d19-example/home'
   const second = '/Users/neo/Library/Application Support/orca/codex-accounts/77aa1234-example/home'
