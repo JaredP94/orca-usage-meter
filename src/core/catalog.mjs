@@ -15,6 +15,11 @@ const ENTRY_FIELDS = ['provider', 'aliases', 'input', 'output', 'cacheRead', 'ca
 const RATE_KEYS = ['input', 'output', 'cacheRead'];
 const WRITE_KEYS = ['5m', '1h', 'default'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+// Codex requests on the priority service tier are recorded as `<model>:priority`. OpenAI lists that tier at
+// twice the standard rate for most models; these are the exceptions.
+const PRIORITY_SUFFIX = ':priority';
+const PRIORITY_FACTOR = 2;
+const PRIORITY_FACTORS = { 'gpt-5.5': 2.5, 'gpt-5-mini': 1.8 };
 const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 
@@ -44,7 +49,33 @@ function lookupModel(id, catalog) {
       if (entry.aliases.includes(key)) return entry;
     }
   }
+  if (name.endsWith(PRIORITY_SUFFIX)) {
+    const base = lookupModel(name.slice(0, -PRIORITY_SUFFIX.length), catalog);
+    if (base && base.provider === 'openai') return scaleEntry(base, PRIORITY_FACTORS[base.id] ?? PRIORITY_FACTOR);
+  }
   return null;
+}
+
+function scaleEntry(entry, factor) {
+  const scaleWrite = (write) => (write
+    ? Object.fromEntries(Object.entries(write).map(([k, v]) => [k, typeof v === 'number' ? v * factor : v]))
+    : null);
+  return {
+    ...entry,
+    input: entry.input * factor,
+    output: entry.output * factor,
+    cacheRead: entry.cacheRead * factor,
+    cacheWrite: scaleWrite(entry.cacheWrite),
+    tiers: entry.tiers
+      ? entry.tiers.map((tier) => ({
+        ...tier,
+        input: tier.input * factor,
+        output: tier.output * factor,
+        cacheRead: tier.cacheRead * factor,
+        cacheWrite: scaleWrite(tier.cacheWrite),
+      }))
+      : null,
+  };
 }
 
 export function requestCost(record, catalog) {

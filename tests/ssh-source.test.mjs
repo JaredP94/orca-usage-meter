@@ -400,7 +400,7 @@ test('ssh failures become a readable error status and keep earlier records', asy
   assert.equal(fail, false);
 });
 
-for (const version of [3, 4]) {
+for (const version of [3, 4, 5]) {
   test(`a version ${version} SSH cache keeps Claude history offline and rereads Codex on reconnect`, { skip: isWin }, async (t) => {
     const fx = await fixture(t);
     await fsp.writeFile(path.join(fx.proj, 's1.jsonl'), claudeLine('cached-claude') + '\n');
@@ -428,7 +428,7 @@ for (const version of [3, 4]) {
     assert.deepEqual(restored.map((r) => r.provider).sort(), ['claude', 'codex']);
     assert.equal(JSON.parse(restored.find((r) => r.provider === 'codex').key)[2], 'cached-turn');
     await online.source.close();
-    assert.equal(JSON.parse(await fsp.readFile(cacheFile, 'utf8')).version, 5);
+    assert.equal(JSON.parse(await fsp.readFile(cacheFile, 'utf8')).version, 6);
   });
 }
 
@@ -506,6 +506,35 @@ test('close() kills a running ssh and the source never writes its cache afterwar
   const after = (await source.scan()).records;
   assert.equal(after.length, 0);
 });
+
+for (const reader of ['python', 'shell']) {
+  test(`remote Codex priority turns keep their service tier (${reader} reader)`, { skip: isWin }, async (t) => {
+    const fx = await fixture(t);
+    const usage = (input) => JSON.stringify({ type: 'event_msg', timestamp: TS, payload: { type: 'token_count', info: { last_token_usage: { input_tokens: input, output_tokens: 3 } } } });
+    const tier = (value) => JSON.stringify({ timestamp: TS, type: 'event_msg', payload: { type: 'thread_settings_applied', thread_id: 't', thread_settings: { model: 'gpt-6-sol', service_tier: value } } });
+    const turn = (id) => JSON.stringify({ timestamp: TS, type: 'turn_context', payload: { model: 'gpt-6-sol', turn_id: id } });
+    await fsp.writeFile(path.join(fx.codex, 'session.jsonl'), [
+      JSON.stringify({ type: 'session_meta', payload: { id: 'tiers' } }),
+      tier('priority'), turn('a'), usage(10), tier('default'), turn('b'), usage(20),
+    ].join('\n') + '\n');
+    let forced = 0;
+    const { source } = localSource(fx.home, reader === 'python' ? {} : {
+      spawn: (cmd, args, opts) => {
+        const child = spawn(cmd, args, opts);
+        const end = child.stdin.end.bind(child.stdin);
+        child.stdin.end = (script) => end(script.replace('if command -v python3 >/dev/null 2>&1; then\npython3 -c "$PYP"', () => {
+          forced++;
+          return 'if false; then\npython3 -c "$PYP"';
+        }));
+        return child;
+      },
+    });
+    t.after(() => source.close());
+    const records = (await source.scan()).records.toRecords().sort((a, b) => a.input - b.input);
+    if (reader === 'shell') assert.equal(forced, 1);
+    assert.deepEqual(records.map((r) => [r.input, r.model]), [[10, 'gpt-6-sol:priority'], [20, 'gpt-6-sol']]);
+  });
+}
 
 test('codex reads only keep codex marker lines', async () => {
   const { readScript } = await import('../src/node/ssh-script.mjs');

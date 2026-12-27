@@ -13,11 +13,11 @@ import { detailScript, parseDetailOutput, parseTitleOutput, titleScript } from '
 import { createAntigravitySshParser } from './ssh-antigravity.mjs';
 import { createOpencodeSshParser } from './ssh-opencode.mjs';
 
-const CACHE_VERSION = 5;
+const CACHE_VERSION = 6;
 const TITLE_RETRY_MS = 5 * 60_000;
 // Version 3 held parser states as packed rows; the parsers convert them when restored. Codex entries from
-// versions before 5 are read again: their keys predate turn-based identity.
-const LEGACY_CACHE_VERSIONS = new Set([3, 4]);
+// versions before 6 are read again: they lack turn-based identity (before 5) or the service tier.
+const LEGACY_CACHE_VERSIONS = new Set([3, 4, 5]);
 const SAVE_EVERY_MS = 30_000;
 
 export function sshArgs(host, { port } = {}) {

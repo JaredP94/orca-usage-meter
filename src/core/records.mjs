@@ -9,7 +9,7 @@ import { timestampParser } from './time.mjs';
 // Line markers. providers.mjs builds LINE_MARKERS from these, so records.mjs cannot import it.
 const CLAUDE_MARKER = '"usage"';
 export const CLAUDE_MARKERS = [CLAUDE_MARKER];
-export const CODEX_MARKERS = ['token_count', 'turn_context', 'session_meta'];
+export const CODEX_MARKERS = ['token_count', 'turn_context', 'session_meta', 'thread_settings_applied'];
 const TOTAL_KEYS = ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens', 'total_tokens'];
 const MIN_YEAR = 2020;
 
@@ -80,6 +80,7 @@ export function createCodexParser(ctx, state, { names } = {}) {
   const { sessionId = '', project = '' } = ctx ?? {};
   const host = ctx?.host ?? 'local';
   let model = state?.model ?? 'codex';
+  let serviceTier = nonEmptyString(state?.serviceTier)?.toLowerCase() ?? null;
   let currentProject = state?.project ?? project;
   let currentCwd = state?.cwd ?? '';
   const identity = createCodexIdentity(ctx, state);
@@ -100,11 +101,15 @@ export function createCodexParser(ctx, state, { names } = {}) {
       identity.sessionMeta(payload);
       currentProject = lastSegment(payload.cwd) || project;
       currentCwd = rawCwd(payload.cwd);
+    } else if (obj.type === 'event_msg' && payload.type === 'thread_settings_applied') {
+      const tier = nonEmptyString(payload.thread_settings?.service_tier);
+      if (tier) serviceTier = tier.trim().toLowerCase();
     } else if (obj.type === 'event_msg' && payload.type === 'token_count') {
       const event = identity.tokenCount(obj, payload, model, timed);
       if (!event) return;
       const { input, output, cacheRead, cacheWrite } = codexUsage(event.usage);
-      table.push(event.key, ms, 'codex', model, currentProject, sessionId, currentCwd, host, input, output, cacheRead, cacheWrite, 0);
+      const recordModel = serviceTier === 'priority' && model !== 'codex' ? `${model}:priority` : model;
+      table.push(event.key, ms, 'codex', recordModel, currentProject, sessionId, currentCwd, host, input, output, cacheRead, cacheWrite, 0);
     }
   };
   return {
@@ -118,7 +123,7 @@ export function createCodexParser(ctx, state, { names } = {}) {
     pushObject: add,
     table: () => table,
     records: () => table.toRecords(),
-    state: ({ binary = false } = {}) => ({ model, project: currentProject, cwd: currentCwd, ...identity.state(), table: encodeTable(table, { binary }) }),
+    state: ({ binary = false } = {}) => ({ model, serviceTier, project: currentProject, cwd: currentCwd, ...identity.state(), table: encodeTable(table, { binary }) }),
   };
 }
 
