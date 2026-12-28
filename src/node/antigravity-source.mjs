@@ -3,7 +3,7 @@ import { catalogContextWindow, resolveModelContextWindow } from '../core/model-c
 import { createContextTimeline } from '../core/session-context.mjs';
 import { RecordTable } from '../core/table.mjs';
 import { homeDir, isTurnedOff, orcaUserDataDir, pathFor, pathIdentity } from './paths.mjs';
-import { sqliteFileKey } from './sqlite-files.mjs';
+import { openSqliteReadOnly, sqliteFileKey } from './sqlite-files.mjs';
 
 const DB_NAME = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\.db$/i;
 const BLOB_LIMIT = 4 * 1024 * 1024;
@@ -235,9 +235,8 @@ export function readConversationBlobs({ metadata, gens = [], steps = [], mtime =
 }
 
 function readConversation(DatabaseSync, path, names, platform, mtime, sessionId, scratchDir) {
-  const db = new DatabaseSync(path, { readOnly: true });
+  const db = openSqliteReadOnly(DatabaseSync, path);
   try {
-    db.exec('PRAGMA busy_timeout = 200; PRAGMA trusted_schema = OFF');
     const tables = new Set(db.prepare("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table'").all().map(({ name }) => name));
     if (!tables.has('gen_metadata')) throw new Error('unsupported Antigravity database');
     const metadata = tables.has('trajectory_metadata_blob')
