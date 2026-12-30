@@ -103,4 +103,32 @@ test('priority uses the listed multiplier for models that are not 2x', () => {
   assert.equal(resolveModel('gpt-5.5:priority', catalog)?.input, 25);
   assert.equal(resolveModel('gpt-5-mini:priority', catalog)?.output, 36);
   assert.equal(resolveModel('claude-opus-5-5:priority', catalog), null, 'only OpenAI models have this tier');
+  assert.equal(resolveModel('gpt-5.5:priority:priority', catalog), null, 'priority suffix never stacks recursively');
+});
+
+test('thread_settings_applied clears priority on explicit null and preserves it when omitted', () => {
+  const line = (type, payload, ts) => JSON.stringify({ timestamp: ts, type, payload });
+  const usage = (input, total, ts) => line('event_msg', {
+    type: 'token_count',
+    info: {
+      last_token_usage: { input_tokens: input, cached_input_tokens: 0, output_tokens: 10, total_tokens: input + 10 },
+      total_token_usage: { input_tokens: total, cached_input_tokens: 0, output_tokens: 10, total_tokens: total + 10 },
+    },
+  }, ts);
+
+  const p = createCodexParser({ sessionId: 'sess-null' });
+  p.push([
+    line('session_meta', { id: 'sess-null', cwd: '/repo/app' }, '2026-12-20T10:00:00.000Z'),
+    line('turn_context', { turn_id: 't-1', model: 'gpt-6.2-astra' }, '2026-12-20T10:00:01.000Z'),
+    line('event_msg', { type: 'thread_settings_applied', thread_settings: { service_tier: 'priority' } }, '2026-12-20T10:00:02.000Z'),
+    line('event_msg', { type: 'thread_settings_applied', thread_settings: { model: 'gpt-6.2-astra' } }, '2026-12-20T10:00:03.000Z'),
+    usage(100, 100, '2026-12-20T10:00:04.000Z'),
+    line('event_msg', { type: 'thread_settings_applied', thread_settings: { service_tier: null } }, '2026-12-20T10:00:05.000Z'),
+    usage(200, 300, '2026-12-20T10:00:06.000Z'),
+  ].join('\n') + '\n');
+
+  assert.deepEqual(p.records().map((r) => [r.input, r.model]), [
+    [100, 'gpt-6.2-astra:priority'],
+    [200, 'gpt-6.2-astra'],
+  ]);
 });

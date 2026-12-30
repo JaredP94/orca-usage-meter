@@ -39,6 +39,17 @@ export function resolveModel(id, catalog) {
 function lookupModel(id, catalog) {
   const name = String(id ?? '').toLowerCase();
   if (!name) return null;
+  const direct = lookupEntry(name, catalog);
+  if (direct) return direct;
+  if (name.endsWith(PRIORITY_SUFFIX)) {
+    const base = lookupEntry(name.slice(0, -PRIORITY_SUFFIX.length), catalog);
+    if (base && base.provider === 'openai') return scaleEntry(base, PRIORITY_FACTORS[base.id] ?? PRIORITY_FACTOR);
+  }
+  return null;
+}
+
+function lookupEntry(name, catalog) {
+  if (!name) return null;
   const keys = [name, normalizeModelId(name)];
   for (const key of keys) {
     const entry = catalog.entries.get(key);
@@ -48,10 +59,6 @@ function lookupModel(id, catalog) {
     for (const entry of catalog.entries.values()) {
       if (entry.aliases.includes(key)) return entry;
     }
-  }
-  if (name.endsWith(PRIORITY_SUFFIX)) {
-    const base = lookupModel(name.slice(0, -PRIORITY_SUFFIX.length), catalog);
-    if (base && base.provider === 'openai') return scaleEntry(base, PRIORITY_FACTORS[base.id] ?? PRIORITY_FACTOR);
   }
   return null;
 }

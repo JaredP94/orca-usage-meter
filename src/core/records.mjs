@@ -102,8 +102,14 @@ export function createCodexParser(ctx, state, { names } = {}) {
       currentProject = lastSegment(payload.cwd) || project;
       currentCwd = rawCwd(payload.cwd);
     } else if (obj.type === 'event_msg' && payload.type === 'thread_settings_applied') {
-      const tier = nonEmptyString(payload.thread_settings?.service_tier);
-      if (tier) serviceTier = tier.trim().toLowerCase();
+      const settings = isObject(payload.thread_settings) ? payload.thread_settings : null;
+      if (settings && Object.hasOwn(settings, 'service_tier')) {
+        if (settings.service_tier === null) serviceTier = null;
+        else {
+          const tier = nonEmptyString(settings.service_tier);
+          if (tier) serviceTier = tier.trim().toLowerCase();
+        }
+      }
     } else if (obj.type === 'event_msg' && payload.type === 'token_count') {
       const event = identity.tokenCount(obj, payload, model, timed);
       if (!event) return;

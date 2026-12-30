@@ -1233,7 +1233,7 @@ async function writeLegacyCache(fromFile, legacyFile) {
   await fsp.writeFile(legacyFile, JSON.stringify({ version: 4, files }));
 }
 
-for (const version of [4, 5]) {
+for (const version of [4, 5, 6]) {
   test(`a version ${version} cache carries Claude files over unread, rereads Codex files, and is left in place`, async (t) => {
     const fx = await fixture(t);
     const codexFile = path.join(fx.codex, 'sessions', 'rollout-5.jsonl');
@@ -1244,7 +1244,7 @@ for (const version of [4, 5]) {
     await first.scan();
     await first.flush();
     if (version === 4) await writeLegacyCache(fx.cacheFile, legacyFile);
-    else await fsp.writeFile(legacyFile, JSON.stringify({ ...JSON.parse(await fsp.readFile(fx.cacheFile, 'utf8')), version: 5 }));
+    else await fsp.writeFile(legacyFile, JSON.stringify({ ...JSON.parse(await fsp.readFile(fx.cacheFile, 'utf8')), version }));
     const legacyBody = await fsp.readFile(legacyFile, 'utf8');
     await fsp.rm(fx.cacheFile);
 
