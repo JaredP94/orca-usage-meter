@@ -1225,6 +1225,16 @@ test('unified extra folders card switches agents, preserves drafts, updates badg
   assert.equal(get('settings-dlg').open, false)
 })
 
+test('top bar stays single-row and prevents wrapping in narrow English sidebars', () => {
+  const css = readFileSync(new URL('../src/panel/panel.css', import.meta.url), 'utf8')
+  assert.match(css, /\.dashboard-controls \{[^}]*flex-wrap: nowrap;/)
+  assert.match(css, /#dashboard-mode \{[^}]*min-width: 0;[^}]*flex-wrap: nowrap;/)
+  assert.match(css, /#dashboard-mode button \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;/)
+  assert.match(css, /\.lang-btn \{[^}]*white-space: nowrap;/s)
+  assert.match(css, /\.range-nav button \{[^}]*white-space: nowrap;/s)
+  assert.match(css, /@media \(max-width: 440px\) \{/)
+})
+
 test('the project range refreshes the cards, daily average and active-day summary', async () => {
   const make = (input) => {
     const report = sampleProjects(input.range)
