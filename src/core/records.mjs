@@ -181,7 +181,7 @@ export function createPiParser(ctx, state, { names } = {}) {
     }
     // A fork copies messages with their id and timestamp into a new session. Ids are only unique within
     // a session, so the timestamp is part of the key; the session id is not, or copies would count twice.
-    const key = JSON.stringify(['pi', id, Number.isNaN(written) ? ms : obj.timestamp]);
+    const key = JSON.stringify(['pi', id, ms]);
     if (rowOf === null) rowOf = keyRows(table);
     const at = rowOf.get(key);
     if (at === undefined) rowOf.set(key, table.push(key, ms, 'pi', model, currentProject, currentSessionId, currentCwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h));

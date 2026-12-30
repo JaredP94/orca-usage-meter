@@ -398,7 +398,11 @@ export function createScanner({
   }
 
   function persist() {
-    const job = saveChain.then(writeCache).then(() => opencode.flush()).then(() => pi.flush());
+    const job = saveChain.then(async () => {
+      const results = await Promise.allSettled([writeCache(), opencode.flush(), pi.flush()]);
+      const failed = results.find((result) => result.status === 'rejected');
+      if (failed) throw failed.reason;
+    });
     saveChain = job.catch(() => {});
     return job;
   }

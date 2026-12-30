@@ -97,8 +97,12 @@ test('a message id repeated in one file keeps one row, also after a restore', ()
   assert.equal(restored.records()[0].output, 50);
 });
 
-test('the same id at another time is another message', () => {
+test('the same id at another time is another message; equivalent ISO timestamps dedupe', () => {
   assert.equal(parsePiTranscript(jsonl(message('m1'), message('m1', { timestamp: '2026-12-20T10:00:06.000Z' })), {}).length, 2);
+  assert.equal(parsePiTranscript(jsonl(
+    message('m1', { timestamp: '2026-12-20T10:00:05.000Z' }),
+    message('m1', { timestamp: '2026-12-20T10:00:05Z' }),
+  ), {}).length, 1);
 });
 
 test('an unusable entry timestamp falls back to the message timestamp', () => {
@@ -225,6 +229,18 @@ test('a turned-off folder counts nothing and is not read again when turned on', 
   const on = await scanner.scan();
   assert.equal(on.records.toRecords().length, 1);
   assert.equal(on.changed, false, 'the cached file was not read again');
+
+  let reads = 0;
+  const countingFs = {
+    ...fs,
+    readdir: (...args) => {
+      reads++;
+      return fs.readdir(...args);
+    },
+  };
+  const turnedOff = await createPiSource({ home: fx.base, env: {}, fs: countingFs }).scan({ disabled: [fx.sessions] });
+  assert.equal(turnedOff.folder.state, 'off');
+  assert.equal(reads, 0, 'a turned-off folder is not walked');
 });
 
 test('a folder that cannot be listed keeps the usage read before', async (t) => {

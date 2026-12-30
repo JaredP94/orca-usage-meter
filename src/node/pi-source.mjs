@@ -35,6 +35,16 @@ export function createPiSource({
 
   async function scan({ disabled = [] } = {}) {
     const out = { sources: [], folder: null, files: 0, errors: 0, changed: false };
+    if (isTurnedOff(dir, disabled, platform)) {
+      try {
+        const rootStat = await fs.stat(dir);
+        if (!rootStat.isDirectory()) return out;
+      } catch (error) {
+        if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return out;
+      }
+      out.folder = status('off');
+      return out;
+    }
     const walked = new Set();
     const failedDirs = []; // their files keep what was read before
     if (!(await walk(dir, walked, failedDirs))) {
@@ -47,10 +57,6 @@ export function createPiSource({
     if (!loaded) {
       loaded = true;
       await loadCache();
-    }
-    if (isTurnedOff(dir, disabled, platform)) {
-      out.folder = status('off');
-      return out;
     }
     const found = [...walked].sort();
     for (const filePath of [...entries.keys()]) {

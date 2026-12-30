@@ -121,6 +121,7 @@ test('activate, poll and usage.report never call the network', async (t) => {
     XDG_CONFIG_HOME: path.join(base, 'config'),
     CLAUDE_CONFIG_DIR: path.join(base, 'claude'),
     CODEX_HOME: path.join(base, 'codex'),
+    PI_CODING_AGENT_DIR: path.join(base, 'pi'),
   };
   const saved = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
   t.after(() => {
