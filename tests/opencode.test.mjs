@@ -344,6 +344,30 @@ test('opencodeKey includes the WAL file and is null for a missing database', asy
   assert.equal(await opencodeKey({ fs: fsp, path: path.join(base, 'nope.db') }), null);
 });
 
+test('opencodeKey follows a symlink to the real database and its WAL file', async (t) => {
+  const base = await temp(t);
+  const realDir = path.join(base, 'real');
+  const linkDir = path.join(base, 'link');
+  await fsp.mkdir(realDir);
+  await fsp.mkdir(linkDir);
+  const target = path.join(realDir, 'opencode.db');
+  const link = path.join(linkDir, 'opencode.db');
+  await fsp.writeFile(target, 'db');
+  try {
+    await fsp.symlink(target, link);
+  } catch (error) {
+    if (error?.code === 'EPERM' || error?.code === 'EACCES') {
+      t.skip('symlinks are not permitted in this environment');
+      return;
+    }
+    throw error;
+  }
+  const before = await opencodeKey({ fs: fsp, path: link });
+  await fsp.writeFile(`${target}-wal`, 'wal');
+  const after = await opencodeKey({ fs: fsp, path: link });
+  assert.notEqual(before, after);
+});
+
 sqliteTest('a restarted source reuses its cached table and queries nothing while the database is unchanged', async (t) => {
   const base = await temp(t);
   const dir = path.join(base, '.local', 'share', 'opencode');

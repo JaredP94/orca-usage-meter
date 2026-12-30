@@ -5,7 +5,7 @@
 import os from 'node:os';
 import { RecordTable } from '../core/table.mjs';
 import { homeDir, pathFor } from './paths.mjs';
-import { openSqliteReadOnly, sqliteFileKey as opencodeKey } from './sqlite-files.mjs';
+import { sqliteFileKey as opencodeKey, withSqliteReadOnly } from './sqlite-files.mjs';
 
 export { opencodeKey };
 
@@ -56,31 +56,30 @@ export async function readOpencodeDb({ fs, path, key, names, prior = null, reset
   } catch {
     return { status: 'unsupported', key, error: 'node:sqlite is not available (Node 22.5 or newer is needed)' };
   }
-  let db;
   try {
     const size = (await fs.stat(path)).size;
-    db = openSqliteReadOnly(DatabaseSync, path, (conn) => conn.exec('PRAGMA busy_timeout = 2000'));
-    const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name));
-    const schema = tables.has('session_v2') && tables.has('session_message') ? V2 : tables.has('session') && tables.has('message') ? V1 : null;
-    let full = reset || prior === null || (prior.size !== undefined && size < prior.size);
-    if (!full && checkDeleted && schema && prior.rows.size > 0) full = anyDeleted(db, schema, prior.rows);
+    // Keep the DB callback pure so a fallback retry or consistency recheck cannot mutate `prior`.
+    const { schema, full, list } = withSqliteReadOnly(DatabaseSync, path, (db) => {
+      const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name));
+      const schema = tables.has('session_v2') && tables.has('session_message') ? V2 : tables.has('session') && tables.has('message') ? V1 : null;
+      let full = reset || prior === null || (prior.size !== undefined && size < prior.size);
+      if (!full && checkDeleted && schema && prior.rows.size > 0) full = anyDeleted(db, schema, prior.rows);
+      const list = schema ? schema.list(db, full ? 0 : prior.cursor) : [];
+      return { schema, full, list };
+    }, { busyTimeoutMs: 2000 });
     const table = full ? new RecordTable(0, names) : prior.table;
     const rows = full ? new Map() : prior.rows;
     let cursor = full ? 0 : prior.cursor;
-    if (schema) cursor = schema.read(db, table, rows, cursor);
+    if (schema) cursor = applyOpencodeRows(table, rows, cursor, list, { directoryOf: schema.directoryOf });
     return { status: 'ok', key, table, rows, cursor, size };
   } catch (error) {
     return { status: 'error', key, error: String(error?.message ?? error) };
-  } finally {
-    try {
-      db?.close();
-    } catch {}
   }
 }
 
 // Forked sessions copy their parent's messages. `session.time_created` is the fork point, so older
 // messages belong to the parent and are skipped; this mirrors OpenCode's own stats query.
-function readV2(db, table, rows, cursor) {
+function listV2(db, cursor) {
   const sql = `
     SELECT message.id AS id, message.session_id AS sessionId, message.time_created AS ms,
            message.time_updated AS updated,
@@ -98,12 +97,11 @@ function readV2(db, table, rows, cursor) {
       AND (session.fork_session_id IS NULL OR message.time_created >= session.time_created)
       ${cursor > 0 ? 'AND message.time_updated >= ?' : ''}
   `;
-  const list = cursor > 0 ? db.prepare(sql).all(cursor) : db.prepare(sql).all();
-  return applyOpencodeRows(table, rows, cursor, list, { directoryOf: (row) => row.directory });
+  return cursor > 0 ? db.prepare(sql).all(cursor) : db.prepare(sql).all();
 }
 
 // Pre-2 installs. The flat model fields and the same nested token shape are still in the same file.
-function readV1(db, table, rows, cursor) {
+function listV1(db, cursor) {
   const sql = `
     SELECT message.id AS id, message.session_id AS sessionId, message.time_created AS ms,
            message.time_updated AS updated,
@@ -121,13 +119,20 @@ function readV1(db, table, rows, cursor) {
     WHERE json_extract(message.data, '$.role') = 'assistant'
       ${cursor > 0 ? 'AND message.time_updated >= ?' : ''}
   `;
-  const list = cursor > 0 ? db.prepare(sql).all(cursor) : db.prepare(sql).all();
-  return applyOpencodeRows(table, rows, cursor, list, { directoryOf: (row) => row.cwd ?? row.directory });
+  return cursor > 0 ? db.prepare(sql).all(cursor) : db.prepare(sql).all();
 }
 
-const V2 = { read: readV2, ids: "SELECT id FROM session_message WHERE type = 'assistant'" };
+const V2 = {
+  list: listV2,
+  directoryOf: (row) => row.directory,
+  ids: "SELECT id FROM session_message WHERE type = 'assistant'",
+};
 // v1 keeps the role inside the JSON, so every id is listed: a superset is enough to find a deleted row.
-const V1 = { read: readV1, ids: 'SELECT id FROM message' };
+const V1 = {
+  list: listV1,
+  directoryOf: (row) => row.cwd ?? row.directory,
+  ids: 'SELECT id FROM message',
+};
 
 function anyDeleted(db, schema, rows) {
   const ids = new Set();

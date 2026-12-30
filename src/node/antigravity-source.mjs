@@ -3,7 +3,7 @@ import { catalogContextWindow, resolveModelContextWindow } from '../core/model-c
 import { createContextTimeline } from '../core/session-context.mjs';
 import { RecordTable } from '../core/table.mjs';
 import { homeDir, isTurnedOff, orcaUserDataDir, pathFor, pathIdentity } from './paths.mjs';
-import { openSqliteReadOnly, sqliteFileKey } from './sqlite-files.mjs';
+import { sqliteFileKey, withSqliteReadOnly } from './sqlite-files.mjs';
 
 const DB_NAME = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\.db$/i;
 const BLOB_LIMIT = 4 * 1024 * 1024;
@@ -235,8 +235,7 @@ export function readConversationBlobs({ metadata, gens = [], steps = [], mtime =
 }
 
 function readConversation(DatabaseSync, path, names, platform, mtime, sessionId, scratchDir) {
-  const db = openSqliteReadOnly(DatabaseSync, path);
-  try {
+  return withSqliteReadOnly(DatabaseSync, path, (db) => {
     const tables = new Set(db.prepare("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table'").all().map(({ name }) => name));
     if (!tables.has('gen_metadata')) throw new Error('unsupported Antigravity database');
     const metadata = tables.has('trajectory_metadata_blob')
@@ -247,9 +246,7 @@ function readConversation(DatabaseSync, path, names, platform, mtime, sessionId,
       ? db.prepare('SELECT metadata FROM steps WHERE length(metadata) <= ? ORDER BY idx').all(BLOB_LIMIT).map((row) => row.metadata)
       : [];
     return readConversationBlobs({ metadata, gens, steps, mtime }, { names, platform, host: 'local', sessionId, scratchDir });
-  } finally {
-    db.close();
-  }
+  });
 }
 
 export function buildAntigravityContext({ generations = [], steps = [], hasStepType = false, hasStatus = false } = {}, { catalog = null } = {}) {

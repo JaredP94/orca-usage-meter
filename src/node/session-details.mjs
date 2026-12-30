@@ -6,7 +6,7 @@ import { summarizePerformance } from '../core/session-performance.mjs';
 import { NameDict } from '../core/table.mjs';
 import { modelKey } from './opencode-db.mjs';
 import { pathFor } from './paths.mjs';
-import { openSqliteReadOnly, sqliteFileKey } from './sqlite-files.mjs';
+import { sqliteFileKey, withSqliteReadOnly } from './sqlite-files.mjs';
 import { readTranscript } from './transcript-files.mjs';
 import { buildOpenCodeContext, buildTranscriptContext, readOpenCodeContext, readTranscriptContext } from './session-context.mjs';
 import { buildAntigravityContext, readAntigravityContext, readConversationBlobs } from './antigravity-source.mjs';
@@ -388,12 +388,7 @@ function freshestReport(reports) {
 function fromDb(cache, key, file, read) {
   return fileMemo(cache, key, () => sqliteFileKey({ fs, path: file }), async () => {
     const { DatabaseSync } = await import('node:sqlite');
-    const db = openSqliteReadOnly(DatabaseSync, file);
-    try {
-      return read(db);
-    } finally {
-      db.close();
-    }
+    return withSqliteReadOnly(DatabaseSync, file, read);
   });
 }
 
