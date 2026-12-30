@@ -1462,8 +1462,8 @@ test('activate scans the real roots and deactivate flushes the cache under the c
     await deactivate();
   }
 
-  const cache = JSON.parse(await fsp.readFile(path.join(cacheDir(), 'scan-cache-v6.json'), 'utf8'));
-  assert.equal(cache.version, 6);
+  const cache = JSON.parse(await fsp.readFile(path.join(cacheDir(), 'scan-cache-v7.json'), 'utf8'));
+  assert.equal(cache.version, 7);
   assert.equal(Object.keys(cache.files).length, 1);
 });
 

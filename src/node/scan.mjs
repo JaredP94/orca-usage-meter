@@ -17,11 +17,11 @@ import { listTranscripts, readTranscript } from './transcript-files.mjs';
 
 export { markedLines };
 
-const CACHE_VERSION = 6;
+const CACHE_VERSION = 7;
 const OPENCODE_CACHE_FILE = 'opencode-cache-v1.json';
 // Earlier caches, read when there is no current one. Their Claude entries carry over unread (parsers convert
-// pre-columns states); Codex files are read again, as their keys predate turn-based identity.
-const LEGACY_CACHE_VERSIONS = new Set([4, 5]);
+// pre-columns states); Codex files are read again, as older entries lack turn-based identity or the service tier.
+const LEGACY_CACHE_VERSIONS = new Set([4, 5, 6]);
 const REUSE_MS = 5_000;
 const SAVE_EVERY_MS = 30_000;
 // Files read whole for the first time go to parse threads when they are at most this big.

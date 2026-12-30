@@ -138,6 +138,9 @@ def codex(o):
         return {'type': t, 'timestamp': o.get('timestamp'), 'payload': {'model': p.get('model'), 'turn_id': p.get('turn_id')}}
     if t == 'session_meta':
         return {'type': t, 'timestamp': o.get('timestamp'), 'payload': {'id': p.get('id'), 'cwd': p.get('cwd')}}
+    if t == 'event_msg' and p.get('type') == 'thread_settings_applied':
+        s = p.get('thread_settings') if isinstance(p.get('thread_settings'), dict) else {}
+        return {'type': t, 'timestamp': o.get('timestamp'), 'payload': {'type': 'thread_settings_applied', 'thread_settings': {'service_tier': s.get('service_tier')}}}
     if t == 'event_msg' and p.get('type') == 'token_count':
         return {'type': t, 'id': o.get('id'), 'timestamp': o.get('timestamp'), 'payload': {'id': p.get('id'), 'type': 'token_count', 'info': p.get('info')}}
     return None
@@ -291,7 +294,7 @@ for job in sys.stdin.read().split('\n'):
         w((RS + 'N\t-1\n').encode())
         continue
     cut = data.rfind(b'\n') + 1
-    marks = (b'"usage"',) if kind == 'claude' else (b'token_count', b'turn_context', b'session_meta')
+    marks = (b'"usage"',) if kind == 'claude' else (b'token_count', b'turn_context', b'session_meta', b'thread_settings_applied')
     pick = claude if kind == 'claude' else codex
     for raw in data[:cut].split(b'\n'):
         if not any(m in raw for m in marks):
@@ -335,7 +338,7 @@ export function readScript(jobs) {
     '    n=$((n - plen))',
     '  fi',
     "  if [ \"$n\" -gt 0 ]; then",
-    "    if [ \"$4\" = codex ]; then pick() { grep -F -e token_count -e turn_context -e session_meta; }; else pick() { grep -F -e '\"usage\"'; }; fi",
+    "    if [ \"$4\" = codex ]; then pick() { grep -F -e token_count -e turn_context -e session_meta -e thread_settings_applied; }; else pick() { grep -F -e '\"usage\"'; }; fi",
     "    tail -c +\"$((off + 1))\" \"$p\" 2>/dev/null | head -c \"$n\" | pick | awk \"$AWKP\"",
     '  fi',
     "  printf '\\036N\\t%d\\n' \"$n\"",

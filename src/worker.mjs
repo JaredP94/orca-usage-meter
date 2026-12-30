@@ -28,8 +28,8 @@ import { createSessionDetails } from './node/session-details.mjs';
 import { createSshSource } from './node/ssh-source.mjs';
 
 const SCOPES = new Set(['all', 'worktrees']);
-const CACHE_FILE = 'scan-cache-v6.json';
-const LEGACY_CACHE_FILES = ['scan-cache-v5.json', 'scan-cache-v4.json'];
+const CACHE_FILE = 'scan-cache-v7.json';
+const LEGACY_CACHE_FILES = ['scan-cache-v6.json', 'scan-cache-v5.json', 'scan-cache-v4.json'];
 const POLL_MS = 60_000;
 // The panel waits this long at most for SSH hosts. A host still running then is reported as loading.
 const SSH_WAIT_MS = 1_500;
