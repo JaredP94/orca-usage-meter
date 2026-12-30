@@ -191,6 +191,7 @@ Usage Meter reads:
 
 - **Claude Code** and **Codex** transcripts;
 - **OpenCode** and **Antigravity CLI** databases on this machine and on SSH hosts;
+- **Pi** sessions on this machine, from `~/.pi/agent/sessions` or `PI_CODING_AGENT_DIR` (global and project usage only);
 - **Linux or macOS SSH hosts** that you add explicitly under **Settings → Plugins → Usage Meter** → **SSH hosts**, using a `~/.ssh/config` alias or `user@host`;
 - optional extra folders for local transcripts under the same settings.
 
@@ -230,7 +231,7 @@ Things still waiting on official Orca APIs or deliberate follow-up work:
 
 - **Orca:** 1.4.248 or later.
 - **Platforms:** Windows, macOS and Linux.
-- **Agents:** Claude Code, Codex, OpenCode and Antigravity CLI; each is optional.
+- **Agents:** Claude Code, Codex, OpenCode, Antigravity CLI and Pi; each is optional.
 - **Remote sources:** SSH hosts must run Linux or macOS; key or ssh-agent login only. Remote session details, title fallbacks and OpenCode/Antigravity reads need Python 3 with `sqlite3` on the host.
 
 ## Changelog

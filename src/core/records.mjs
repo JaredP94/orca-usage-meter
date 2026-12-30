@@ -10,6 +10,9 @@ import { timestampParser } from './time.mjs';
 const CLAUDE_MARKER = '"usage"';
 export const CLAUDE_MARKERS = [CLAUDE_MARKER];
 export const CODEX_MARKERS = ['token_count', 'turn_context', 'session_meta', 'thread_settings_applied'];
+export const PI_MARKERS = ['"usage"', '"type":"session"', '"type": "session"'];
+// Bridges to other CLIs, whose usage is already in that CLI's own transcripts or database.
+const PI_BRIDGED_PROVIDERS = new Set(['claude-bridge', 'antigravity']);
 const TOTAL_KEYS = ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens', 'total_tokens'];
 const MIN_YEAR = 2020;
 
@@ -21,6 +24,12 @@ export function parseClaudeTranscript(text, ctx) {
 
 export function parseCodexTranscript(text, ctx) {
   const parser = createCodexParser(ctx);
+  parser.push(`${text}\n`);
+  return parser.records();
+}
+
+export function parsePiTranscript(text, ctx) {
+  const parser = createPiParser(ctx);
   parser.push(`${text}\n`);
   return parser.records();
 }
@@ -130,6 +139,66 @@ export function createCodexParser(ctx, state, { names } = {}) {
     table: () => table,
     records: () => table.toRecords(),
     state: ({ binary = false } = {}) => ({ model, serviceTier, project: currentProject, cwd: currentCwd, ...identity.state(), table: encodeTable(table, { binary }) }),
+  };
+}
+
+export function createPiParser(ctx, state, { names } = {}) {
+  const { sessionId = '', project = '' } = ctx ?? {};
+  const host = ctx?.host ?? 'local';
+  let currentSessionId = nonEmptyString(state?.sessionId) ?? sessionId;
+  let currentProject = state?.project ?? project;
+  let currentCwd = state?.cwd ?? '';
+  const table = restoreTable(state, names);
+  const parse = timestampParser();
+  const inRange = yearCheck();
+  let rowOf = null; // key -> row, built on the first keyed record
+  const add = (obj) => {
+    if (obj?.type === 'session') {
+      currentSessionId = nonEmptyString(obj.id) ?? currentSessionId;
+      currentCwd = rawCwd(obj.cwd);
+      currentProject = lastSegment(obj.cwd) || currentProject;
+      return;
+    }
+    if (obj?.type !== 'message') return;
+    const msg = obj.message;
+    if (!isObject(msg) || msg.role !== 'assistant' || !isObject(msg.usage)) return;
+    if (PI_BRIDGED_PROVIDERS.has(String(msg.provider ?? '').toLowerCase())) return;
+    const written = typeof obj.timestamp === 'string' ? parse(obj.timestamp) : NaN;
+    const ms = !Number.isNaN(written) ? written : typeof msg.timestamp === 'number' ? msg.timestamp : NaN;
+    if (!inRange(ms)) return;
+    // Pi stores uncached input for every provider API, so the four counts never overlap.
+    const input = count(msg.usage.input);
+    const output = count(msg.usage.output);
+    const cacheRead = count(msg.usage.cacheRead);
+    const cacheWrite = count(msg.usage.cacheWrite);
+    const cacheWrite1h = Math.min(cacheWrite, count(msg.usage.cacheWrite1h));
+    if (input + output + cacheRead + cacheWrite === 0) return;
+    const model = nonEmptyString(msg.model) ?? 'unknown';
+    const id = nonEmptyString(obj.id);
+    if (!id) {
+      table.push(undefined, ms, 'pi', model, currentProject, currentSessionId, currentCwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h);
+      return;
+    }
+    // A fork copies messages with their id and timestamp into a new session. Ids are only unique within
+    // a session, so the timestamp is part of the key; the session id is not, or copies would count twice.
+    const key = JSON.stringify(['pi', id, Number.isNaN(written) ? ms : obj.timestamp]);
+    if (rowOf === null) rowOf = keyRows(table);
+    const at = rowOf.get(key);
+    if (at === undefined) rowOf.set(key, table.push(key, ms, 'pi', model, currentProject, currentSessionId, currentCwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h));
+    else table.replace(at, ms, 'pi', model, currentProject, currentSessionId, currentCwd, host, input, output, cacheRead, cacheWrite, cacheWrite1h);
+  };
+  return {
+    push(text) {
+      for (const line of completeLines(text)) {
+        if (!PI_MARKERS.some((marker) => line.includes(marker))) continue;
+        const obj = parseJson(line);
+        if (obj) add(obj);
+      }
+    },
+    pushObject: add,
+    table: () => table,
+    records: () => table.toRecords(),
+    state: ({ binary = false } = {}) => ({ sessionId: currentSessionId, project: currentProject, cwd: currentCwd, table: encodeTable(table, { binary }) }),
   };
 }
 

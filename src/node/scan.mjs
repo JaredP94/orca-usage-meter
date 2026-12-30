@@ -11,6 +11,7 @@ import { PROVIDERS } from '../core/providers.mjs';
 import { MARKER_BYTES, createRecordsConsumer, markedLines } from './lines.mjs';
 import { createOpencodeSource } from './opencode-source.mjs';
 import { createAntigravitySource } from './antigravity-source.mjs';
+import { createPiSource } from './pi-source.mjs';
 import { createParsePool } from './parse-pool.mjs';
 import { pathFor, rootSpecs } from './paths.mjs';
 import { listTranscripts, readTranscript } from './transcript-files.mjs';
@@ -19,6 +20,7 @@ export { markedLines };
 
 const CACHE_VERSION = 7;
 const OPENCODE_CACHE_FILE = 'opencode-cache-v1.json';
+const PI_CACHE_FILE = 'pi-cache-v1.json';
 // Earlier caches, read when there is no current one. Their Claude entries carry over unread (parsers convert
 // pre-columns states); Codex files are read again, as older entries lack turn-based identity or the service tier.
 const LEGACY_CACHE_VERSIONS = new Set([4, 5, 6]);
@@ -41,6 +43,7 @@ export function createScanner({
   cacheFile,
   legacyCacheFile = null, // a path or a list of paths, newest first
   opencodeCacheFile = cacheFile ? pathFor(platform).join(pathFor(platform).dirname(cacheFile), OPENCODE_CACHE_FILE) : null,
+  piCacheFile = cacheFile ? pathFor(platform).join(pathFor(platform).dirname(cacheFile), PI_CACHE_FILE) : null,
   concurrency = 8,
   // Threads that parse files read whole for the first time (first open, rewritten files).
   // 0 parses on the calling thread. Tail reads always parse inline: they are small.
@@ -60,6 +63,7 @@ export function createScanner({
   // OpenCode databases are a second kind of source; their tables intern into the same dictionary.
   const opencode = createOpencodeSource({ platform, env, home, fs, names, cacheFile: opencodeCacheFile });
   const antigravity = createAntigravitySource({ platform, env, home, fs, names });
+  const pi = createPiSource({ platform, env, home, fs, names, cacheFile: piCacheFile });
   let extra = { claude: [], codex: [], disabled: [] }; // folders from settings, see setExtraRoots
   let extraKey = '[[],[],[]]';
   let rootsGen = 0;
@@ -127,6 +131,7 @@ export function createScanner({
     files = new Map();
     opencode.reset();
     antigravity.reset();
+    pi.reset();
     store = createRecordStore({ names });
     baseGen = null;
     loaded = true;
@@ -156,12 +161,13 @@ export function createScanner({
     await mapLimit(order, limit, (file) =>
       refreshFile(run, file, stats.get(file.path)).catch((error) => countFileError(run, file.path, error)),
     );
-    const [opencodeRun, antigravityRun] = await Promise.all([
+    const [opencodeRun, antigravityRun, piRun] = await Promise.all([
       opencode.scan({ force, disabled: folderSpecs.disabled }),
       antigravity.scan({ disabled: folderSpecs.disabled }),
+      pi.scan({ disabled: folderSpecs.disabled }),
     ]);
-    run.errors += opencodeRun.errors;
-    if (opencodeRun.changed || antigravityRun.changed) run.changed = true;
+    run.errors += opencodeRun.errors + piRun.errors;
+    if (opencodeRun.changed || antigravityRun.changed || piRun.changed) run.changed = true;
     const walked = new Set(found.map((file) => file.path));
     // Cached files under a turned-off folder stay cached, so turning it on again reads only what changed.
     const off = (path) => !walked.has(path) && underAny(run.disabled, path, p.sep);
@@ -181,7 +187,7 @@ export function createScanner({
       }
       sources.push({ id: path, table: entry.parser.table() });
     }
-    sources.push(...opencodeRun.sources, ...antigravityRun.sources);
+    sources.push(...opencodeRun.sources, ...antigravityRun.sources, ...piRun.sources);
     const records = store.update(sources);
     // Each root counts every file it reaches, shared ones included, and the cached files under a dir of it
     // that failed to list.
@@ -195,11 +201,12 @@ export function createScanner({
     });
     statuses.push(publicFolder(opencodeRun.folder));
     for (const folder of antigravityRun.folders) statuses.push(publicFolder(folder));
+    if (piRun.folder) statuses.push(publicFolder(piRun.folder));
     return {
       records,
       sources,
       names,
-      files: found.length + opencodeRun.files + antigravityRun.sources.length,
+      files: found.length + opencodeRun.files + antigravityRun.sources.length + piRun.files,
       errors: run.errors,
       changed: run.changed,
       folders: statuses,
@@ -391,7 +398,7 @@ export function createScanner({
   }
 
   function persist() {
-    const job = saveChain.then(writeCache).then(() => opencode.flush());
+    const job = saveChain.then(writeCache).then(() => opencode.flush()).then(() => pi.flush());
     saveChain = job.catch(() => {});
     return job;
   }

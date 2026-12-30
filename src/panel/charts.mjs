@@ -239,7 +239,7 @@ export function hBars(items, { width = 360, row = 24, labelW = Math.min(180, Mat
   return svg(width, items.length * row, body, label)
 }
 
-export const PROVIDER_COLORS = { claude: 'var(--s2)', codex: 'var(--s1)', opencode: 'var(--s3)', antigravity: 'var(--s4)' }
+export const PROVIDER_COLORS = { claude: 'var(--s2)', codex: 'var(--s1)', opencode: 'var(--s3)', antigravity: 'var(--s4)', pi: 'var(--s5)' }
 export const providerColor = (p, i = 0) => PROVIDER_COLORS[p] ?? ['var(--s3)', 'var(--s4)', 'var(--s5)'][i % 3]
 
 // Monotone cubic (Fritsch–Carlson) path through points, so smoothing never overshoots below 0.
