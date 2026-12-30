@@ -319,65 +319,60 @@
       <button type="button" class="icon-btn" id="settings-close" aria-label="Close" data-i18n-aria-label="sync.close">✕</button>
     </header>
     <div id="settings-body" class="settings-body">
-      <section class="setting-card">
+      <section class="setting-card setting-card--folders">
         <div class="setting-head">
-          <label class="setting-label" for="setting-extraClaudeFolders">
-            <span class="setting-title"><span class="setting-zh">额外 Claude Code 文件夹</span><span class="setting-en" lang="en">Extra Claude Code folders</span></span>
-          </label>
-          <button type="button" class="setting-tip" data-tip-key="settings.tip.extraClaudeFolders" aria-label="额外 Claude Code 文件夹" data-i18n-aria-label="settings.tip.extraClaudeFolders">?</button>
+          <span class="setting-label" id="extra-folders-label">
+            <span class="setting-title" data-i18n="settings.field.extraFolders">Extra agent folders</span>
+          </span>
+          <button type="button" class="setting-tip" data-tip-key="settings.tip.extraFolders" aria-label="Extra agent folders" data-i18n-aria-label="settings.tip.extraFolders">?</button>
         </div>
-        <p class="setting-desc-zh" id="setting-extraClaudeFolders-zh">每行一个文件夹，会与 ~/.claude 一起读取。可填写包含 projects 目录的文件夹，或存放 Claude Code .jsonl 会话记录的文件夹。</p>
-        <p class="setting-desc-en" id="setting-extraClaudeFolders-en" lang="en">One folder per line, read along with ~/.claude. Use a folder that holds a projects directory, or a folder of Claude Code .jsonl transcripts.</p>
-        <textarea id="setting-extraClaudeFolders" rows="3" placeholder="~/backup/.claude" aria-describedby="setting-extraClaudeFolders-zh setting-extraClaudeFolders-en"></textarea>
-      </section>
-      <section class="setting-card">
-        <div class="setting-head">
-          <label class="setting-label" for="setting-extraCodexFolders">
-            <span class="setting-title"><span class="setting-zh">额外 Codex 文件夹</span><span class="setting-en" lang="en">Extra Codex folders</span></span>
-          </label>
-          <button type="button" class="setting-tip" data-tip-key="settings.tip.extraCodexFolders" aria-label="额外 Codex 文件夹" data-i18n-aria-label="settings.tip.extraCodexFolders">?</button>
+        <p class="setting-desc" id="setting-extraFolders-desc" data-i18n="settings.desc.extraFolders">Choose an agent and enter one extra folder or path per line. Switching tabs keeps your drafts until you save.</p>
+        <div class="agent-tabs" id="extra-agent-tabs" role="tablist" aria-labelledby="extra-folders-label">
+          <button type="button" class="agent-tab active" role="tab" aria-selected="true" data-extra-agent="claude"><span>Claude</span><span class="agent-tab-count" hidden></span></button>
+          <button type="button" class="agent-tab" role="tab" aria-selected="false" data-extra-agent="codex"><span>Codex</span><span class="agent-tab-count" hidden></span></button>
+          <button type="button" class="agent-tab" role="tab" aria-selected="false" data-extra-agent="opencode"><span>OpenCode</span><span class="agent-tab-count" hidden></span></button>
+          <button type="button" class="agent-tab" role="tab" aria-selected="false" data-extra-agent="antigravity"><span>Antigravity</span><span class="agent-tab-count" hidden></span></button>
+          <button type="button" class="agent-tab" role="tab" aria-selected="false" data-extra-agent="pi"><span>Pi</span><span class="agent-tab-count" hidden></span></button>
         </div>
-        <p class="setting-desc-zh" id="setting-extraCodexFolders-zh">每行一个文件夹，会与 ~/.codex 一起读取。可填写包含 sessions 目录的文件夹，或存放 Codex .jsonl 会话记录的文件夹。</p>
-        <p class="setting-desc-en" id="setting-extraCodexFolders-en" lang="en">One folder per line, read along with ~/.codex. Use a folder that holds a sessions directory, or a folder of Codex .jsonl transcripts.</p>
-        <textarea id="setting-extraCodexFolders" rows="3" placeholder="~/backup/.codex" aria-describedby="setting-extraCodexFolders-zh setting-extraCodexFolders-en"></textarea>
+        <div class="agent-folder-panel" role="tabpanel">
+          <p class="agent-folder-hint muted" id="extra-folder-hint"></p>
+          <textarea id="setting-extraFolders" rows="3" placeholder="~/backup/.claude" aria-labelledby="extra-folders-label" aria-describedby="extra-folder-hint setting-extraFolders-desc"></textarea>
+        </div>
       </section>
       <section class="setting-card">
         <div class="setting-head">
           <label class="setting-label" for="setting-sshHosts">
-            <span class="setting-title"><span class="setting-zh">SSH 主机</span><span class="setting-en" lang="en">SSH hosts</span></span>
+            <span class="setting-title" data-i18n="settings.field.sshHosts">SSH hosts</span>
           </label>
-          <button type="button" class="setting-tip" data-tip-key="settings.tip.sshHosts" aria-label="SSH 主机" data-i18n-aria-label="settings.tip.sshHosts">?</button>
+          <button type="button" class="setting-tip" data-tip-key="settings.tip.sshHosts" aria-label="SSH hosts" data-i18n-aria-label="settings.tip.sshHosts">?</button>
         </div>
-        <p class="setting-desc-zh" id="setting-sshHosts-zh">用于扫描远程智能体会话的 SSH 主机。每行一个主机：~/.ssh/config 中的别名，或 user@host。仅支持密钥或 ssh-agent 登录，不支持密码；远程系统需为 Linux 或 macOS。</p>
-        <p class="setting-desc-en" id="setting-sshHosts-en" lang="en">SSH hosts to scan for remote agent sessions. One host per line: a name from ~/.ssh/config, or user@host. Key or ssh-agent login only; passwords are not supported. The remote must be Linux or macOS.</p>
-        <textarea id="setting-sshHosts" rows="3" placeholder="user@example.com" aria-describedby="setting-sshHosts-zh setting-sshHosts-en"></textarea>
+        <p class="setting-desc" id="setting-sshHosts-desc" data-i18n="settings.desc.sshHosts">SSH hosts to scan for remote agent sessions. One host per line: a name from ~/.ssh/config, or user@host. Key or ssh-agent login only; passwords are not supported. The remote must be Linux or macOS.</p>
+        <textarea id="setting-sshHosts" rows="3" placeholder="user@example.com" aria-describedby="setting-sshHosts-desc"></textarea>
       </section>
       <section class="setting-card">
         <div class="setting-head">
           <label class="setting-label" for="setting-disabledFolders">
-            <span class="setting-title"><span class="setting-zh">已停用的记录文件夹</span><span class="setting-en" lang="en">Turned-off transcript folders</span></span>
+            <span class="setting-title" data-i18n="settings.field.disabledFolders">Turned-off transcript folders</span>
           </label>
-          <button type="button" class="setting-tip" data-tip-key="settings.tip.disabledFolders" aria-label="已停用的记录文件夹" data-i18n-aria-label="settings.tip.disabledFolders">?</button>
+          <button type="button" class="setting-tip" data-tip-key="settings.tip.disabledFolders" aria-label="Turned-off transcript folders" data-i18n-aria-label="settings.tip.disabledFolders">?</button>
         </div>
-        <p class="setting-desc-zh" id="setting-disabledFolders-zh">每行一个文件夹。这些文件夹的用量会被排除，直到将其从列表中移除。也可以点击面板数据来源中的文件夹来停用或重新启用。</p>
-        <p class="setting-desc-en" id="setting-disabledFolders-en" lang="en">One folder per line. Usage from these folders is left out until you take them off this list. Click a folder in the panel's source list to turn it off or on.</p>
-        <textarea id="setting-disabledFolders" rows="3" placeholder="~/.codex" aria-describedby="setting-disabledFolders-zh setting-disabledFolders-en"></textarea>
+        <p class="setting-desc" id="setting-disabledFolders-desc" data-i18n="settings.desc.disabledFolders">One folder per line. Usage from these folders is left out until you take them off this list. Click a folder in the panel's source list to turn it off or on.</p>
+        <textarea id="setting-disabledFolders" rows="3" placeholder="~/.codex" aria-describedby="setting-disabledFolders-desc"></textarea>
       </section>
       <section class="setting-card">
         <div class="setting-head">
           <label class="setting-label" for="setting-defaultRange">
-            <span class="setting-title"><span class="setting-zh">默认时间范围</span><span class="setting-en" lang="en">Default range</span></span>
+            <span class="setting-title" data-i18n="settings.field.defaultRange">Default range</span>
           </label>
-          <button type="button" class="setting-tip" data-tip-key="settings.tip.defaultRange" aria-label="默认时间范围" data-i18n-aria-label="settings.tip.defaultRange">?</button>
+          <button type="button" class="setting-tip" data-tip-key="settings.tip.defaultRange" aria-label="Default range" data-i18n-aria-label="settings.tip.defaultRange">?</button>
         </div>
-        <p class="setting-desc-zh" id="setting-defaultRange-zh">面板打开时使用的时间范围，清除自定义日期范围后也会回到该范围。</p>
-        <p class="setting-desc-en" id="setting-defaultRange-en" lang="en">The range the panel opens on, and goes back to when you clear a custom range.</p>
-        <select id="setting-defaultRange" aria-describedby="setting-defaultRange-zh setting-defaultRange-en">
-          <option value="1d">今天 · Today</option>
-          <option value="7d">7天 · 7d</option>
-          <option value="30d">30天 · 30d</option>
-          <option value="90d">90天 · 90d</option>
-          <option value="all">全部 · All</option>
+        <p class="setting-desc" id="setting-defaultRange-desc" data-i18n="settings.desc.defaultRange">The range the panel opens on, and goes back to when you clear a custom range.</p>
+        <select id="setting-defaultRange" aria-describedby="setting-defaultRange-desc">
+          <option value="1d" data-i18n="range.1d">Today</option>
+          <option value="7d" data-i18n="range.7d">7d</option>
+          <option value="30d" data-i18n="range.30d">30d</option>
+          <option value="90d" data-i18n="range.90d">90d</option>
+          <option value="all" data-i18n="range.all">All</option>
         </select>
       </section>
     </div>

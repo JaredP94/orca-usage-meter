@@ -444,3 +444,71 @@ test('OpenCode TPS falls back to generation duration when buffered proxy flushes
   // (500 + 5) tokens / (10_000 + 40) ms = 50.2988... tok/s
   assert.ok(metrics.speed.value > 50 && metrics.speed.value < 51, `expected ~50.3 tok/s, got ${metrics.speed.value}`);
 });
+
+test('Pi sessions support titles, compaction-aware context timelines, and duration-only performance', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'um-pi-detail-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, '2026-12-20T10-00-00Z_pi-s1.jsonl');
+  const t0 = Date.UTC(2026, 11, 20, 10, 0, 0);
+  const iso = (offset) => new Date(t0 + offset).toISOString();
+  const rows = [
+    { type: 'session', id: 'pi-s1', timestamp: iso(0), cwd: '/repo/app' },
+    { type: 'message', id: 'u1', timestamp: iso(100), message: { role: 'user', content: [{ type: 'text', text: 'First prompt for Pi session fallback title' }], timestamp: t0 + 100 } },
+    {
+      type: 'message', id: 'a1', timestamp: iso(5_100),
+      message: { role: 'assistant', provider: 'openai-codex', model: 'gpt-6.2-sol', stopReason: 'toolUse', timestamp: t0 + 100, usage: { input: 200, output: 100, cacheRead: 1000, cacheWrite: 0 } },
+    },
+    { type: 'message', id: 'tr1', timestamp: iso(5_200), message: { role: 'toolResult', content: [{ type: 'text', text: 'x'.repeat(400) }], timestamp: t0 + 5_200 } },
+    // Bridged provider must be skipped in both context and timing.
+    {
+      type: 'message', id: 'br1', timestamp: iso(9_000),
+      message: { role: 'assistant', provider: 'claude-bridge', model: 'claude-sonnet-4-5', stopReason: 'stop', timestamp: t0 + 5_200, usage: { input: 9999, output: 999, cacheRead: 0, cacheWrite: 0 } },
+    },
+    // Aborted and error messages must be excluded from duration stats.
+    {
+      type: 'message', id: 'err1', timestamp: iso(12_000),
+      message: { role: 'assistant', provider: 'openai-codex', model: 'gpt-6.2-sol', stopReason: 'error', timestamp: t0 + 9_000, usage: { input: 10, output: 0, cacheRead: 0, cacheWrite: 0 } },
+    },
+    { type: 'compaction', id: 'c1', timestamp: iso(12_100), summary: 'Summary text here' },
+    { type: 'custom_message', id: 'cm1', timestamp: iso(12_200), content: 'Injected note' },
+    { type: 'branch_summary', id: 'bs1', timestamp: iso(12_300), summary: 'Branch context' },
+    {
+      type: 'message', id: 'a2', timestamp: iso(22_400),
+      message: { role: 'assistant', provider: 'openai-codex', model: 'gpt-6.2-sol', stopReason: 'stop', timestamp: t0 + 12_400, usage: { input: 300, output: 50, cacheRead: 200, cacheWrite: 0 } },
+    },
+  ];
+  await fs.writeFile(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+
+  const details = createSessionDetails();
+  const table = asTable([{ key: '["pi","a1",1]', provider: 'pi', ts: iso(5_100), model: 'gpt-6.2-sol', project: 'app', sessionId: 'pi-s1', input: 200, output: 100, cacheRead: 1000, cacheWrite: 0, cacheWrite1h: 0, cwd: '/repo/app', host: 'local' }]);
+  const files = new Map([[table, { id: file, table }]]);
+  const summary = { id: 'pi-s1', provider: 'pi', host: 'local' };
+
+  const fallbackTitles = await details.titles([{ id: file, table }], []);
+  assert.equal(fallbackTitles.get(sessionKey('pi', 'local', 'pi-s1')), 'First prompt for Pi…');
+
+  // Adding session_info.name overrides the user prompt preview after file changes.
+  await fs.appendFile(file, `${JSON.stringify({ type: 'session_info', id: 'si1', timestamp: iso(23_000), name: 'Renamed Pi Task' })}\n`);
+  const future = new Date(Date.now() + 10_000);
+  await fs.utimes(file, future, future);
+  const namedTitles = await details.titles([{ id: file, table }], []);
+  assert.equal(namedTitles.get(sessionKey('pi', 'local', 'pi-s1')), 'Renamed Pi Task');
+
+  const context = await details.context(summary, [{ table }], files);
+  assert.equal(context.compactions, 1);
+  assert.equal(context.latest.tokens, 500);
+  assert.equal(context.turns.length, 1);
+  assert.equal(context.turns[0].peak, 1200);
+  assert.equal(context.turns[0].compactions, 1);
+  assert.ok(context.composition.compaction > 0);
+  assert.ok(context.composition.injected > 0);
+
+  const perf = await details.performance(summary, [{ table }], files);
+  assert.deepEqual(perf, {
+    kind: 'generation',
+    sampleCount: 2,
+    first: null,
+    duration: { value: 7_500, samples: 2 },
+    speed: null,
+  });
+});

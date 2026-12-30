@@ -176,6 +176,52 @@ def codex(path, session_id):
                                                                     'contentChars': content_size(p.get('content'))}})
                 continue
 
+def pi(path, session_id):
+    w((RS + 'F\t' + path + '\n').encode('utf-8', 'surrogateescape'))
+    marks = (b'"message"', b'"compaction"', b'"branch_summary"', b'"custom_message"')
+    with open(path, 'rb') as f:
+        for raw in f:
+            if not any(m in raw for m in marks):
+                continue
+            try:
+                o = json.loads(raw.decode('utf-8', 'replace'))
+            except ValueError:
+                continue
+            if not isinstance(o, dict):
+                continue
+            t = o.get('type')
+            if t == 'compaction':
+                emit({'type': 'compaction', 'summaryChars': js_size(o.get('summary'))})
+                continue
+            if t == 'branch_summary':
+                emit({'type': 'branch_summary', 'summaryChars': js_size(o.get('summary'))})
+                continue
+            if t == 'custom_message':
+                emit({'type': 'custom_message', 'contentChars': content_size(o.get('content'))})
+                continue
+            if t != 'message':
+                continue
+            m = o.get('message')
+            if not isinstance(m, dict):
+                continue
+            role = m.get('role')
+            if role == 'user':
+                emit({'type': 'message', 'id': o.get('id'), 'message': {'role': 'user'},
+                      'arrivals': [['messages', content_size(m.get('content'))]]})
+            elif role == 'toolResult':
+                emit({'type': 'message', 'message': {'role': 'toolResult'},
+                      'arrivals': [['tools', content_size(m.get('content'))]]})
+            elif role == 'assistant' and isinstance(m.get('usage'), dict):
+                u = m.get('usage')
+                emit({
+                    'type': 'message', 'id': o.get('id'), 'timestamp': o.get('timestamp'),
+                    'message': {
+                        'role': 'assistant', 'provider': m.get('provider'), 'model': m.get('model'),
+                        'stopReason': m.get('stopReason'), 'timestamp': m.get('timestamp'),
+                        'usage': {k: u[k] for k in ('input', 'output', 'cacheRead', 'cacheWrite', 'cacheWrite1h') if k in u},
+                    },
+                })
+
 def opencode_bytes(column, path):
     return "length(CAST(json_extract(" + column + ", '" + path + "') AS BLOB))"
 
@@ -386,6 +432,8 @@ for line in sys.stdin.read().split('\n'):
             claude(path, session_id)
         elif kind == 'codex':
             codex(path, session_id)
+        elif kind == 'pi':
+            pi(path, session_id)
         elif kind == 'opencode':
             opencode(path, session_id)
         elif kind == 'antigravity':
@@ -519,7 +567,50 @@ def codex_titles(ids):
             continue
     return out
 
+def pi_title(path, session_id):
+    if not path:
+        return ''
+    named = ''
+    first = ''
+    try:
+        with open(path, 'rb') as f:
+            for raw in f:
+                if not any(mark in raw for mark in (b'"session"', b'"session_info"', b'"user"')):
+                    continue
+                try:
+                    row = json.loads(raw.decode('utf-8', 'replace'))
+                except ValueError:
+                    continue
+                if not isinstance(row, dict):
+                    continue
+                kind = row.get('type')
+                if kind == 'session_info':
+                    found = clean(row.get('name'))
+                    if found:
+                        named = found
+                elif not first and kind == 'message':
+                    message = row.get('message') if isinstance(row.get('message'), dict) else {}
+                    if message.get('role') != 'user':
+                        continue
+                    content = message.get('content')
+                    prompt = ''
+                    if isinstance(content, str):
+                        prompt = clean(content)
+                    elif isinstance(content, list) and not any(isinstance(block, dict) and block.get('type') == 'tool_result' for block in content):
+                        for block in content:
+                            if isinstance(block, dict) and block.get('type') == 'text':
+                                found = clean(block.get('text'))
+                                if found:
+                                    prompt = found
+                                    break
+                    if prompt:
+                        first = truncate_preview(prompt)
+    except Exception:
+        pass
+    return named or first or ''
+
 claude_jobs = []
+pi_jobs = []
 codex_ids = []
 for line in sys.stdin.read().split('\n'):
     if not line:
@@ -531,6 +622,8 @@ for line in sys.stdin.read().split('\n'):
     path = parts[2] if len(parts) > 2 else ''
     if kind == 'claude':
         claude_jobs.append((session_id, path))
+    elif kind == 'pi':
+        pi_jobs.append((session_id, path))
     elif kind == 'codex':
         codex_ids.append(session_id)
 
@@ -550,6 +643,14 @@ for session_id, path in claude_jobs:
     except Exception:
         pass
 
+for session_id, path in pi_jobs:
+    try:
+        title = pi_title(path, session_id)
+        if title:
+            emit('pi', session_id, title)
+    except Exception:
+        pass
+
 w((RS + 'E\n').encode())
 `;
 
@@ -559,7 +660,7 @@ function shq(s) {
 
 export function titleScript(jobs) {
   const safe = (Array.isArray(jobs) ? jobs : []).filter((job) =>
-    job && (job.provider === 'claude' || job.provider === 'codex') && typeof job.id === 'string'
+    job && (job.provider === 'claude' || job.provider === 'codex' || job.provider === 'pi') && typeof job.id === 'string'
     && !job.id.includes('\n') && !String(job.path ?? '').includes('\n'));
   const lines = [
     'LC_ALL=C; export LC_ALL',
@@ -585,7 +686,7 @@ export function parseTitleOutput(text) {
     if (raw.startsWith(`${RS}D\t`)) {
       try {
         const row = JSON.parse(raw.slice(3));
-        if (row && (row.provider === 'claude' || row.provider === 'codex')
+        if (row && (row.provider === 'claude' || row.provider === 'codex' || row.provider === 'pi')
             && typeof row.id === 'string' && typeof row.title === 'string' && row.title.trim()) {
           const key = `${row.provider}\u0000${row.id}`;
           if (!titles.has(key)) titles.set(key, row.title);
@@ -625,7 +726,7 @@ export function parseDetailOutput(provider, text, { id = '', version = '' } = {}
   const lines = String(text ?? '').split('\n');
   let complete = false;
   const errors = [];
-  if (provider === 'claude' || provider === 'codex') {
+  if (provider === 'claude' || provider === 'codex' || provider === 'pi') {
     const files = [];
     let current = null;
     for (const raw of lines) {

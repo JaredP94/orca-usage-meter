@@ -831,7 +831,7 @@ test('the Pi source label includes the parent folder', async () => {
     report.sources.push({ id: 'folder:pi', kind: 'folder', provider: 'pi', source: 'default', path: '/Users/neo/.pi/agent/sessions', label: 'sessions', state: 'ok', files: 1, records: 2, lastScanAt: null })
     return report
   })
-  assert.match(get('sources').innerHTML, /Pi · default · agent\/sessions/i)
+  assert.match(get('sources').innerHTML, /Pi · Local · agent\/sessions/)
 })
 
 test('source roots have distinct labels, omit undetected agents and retain visible warnings', async () => {
@@ -844,13 +844,17 @@ test('source roots have distinct labels, omit undetected agents and retain visib
       { kind: 'folder', label: second, path: second, provider: 'codex', source: 'orca', state: 'ok', records: 2 },
       { kind: 'folder', label: '/Users/neo/.claude', path: '/Users/neo/.claude', provider: 'claude', source: 'default', state: 'empty', records: 0, message: 'Folder not found' },
       { kind: 'folder', label: '/missing/backup', path: '/missing/backup', provider: 'claude', source: 'extra', state: 'warning', records: 0, message: 'Folder not found' },
+      { kind: 'folder', label: '/Users/neo/Library/Application Support/orca/agy-sessions', path: '/Users/neo/Library/Application Support/orca/agy-sessions', provider: 'antigravity', source: 'orca', state: 'ok', records: 3 },
+      { kind: 'folder', label: '/env/pi/sessions', path: '/env/pi/sessions', provider: 'pi', source: 'environment', state: 'ok', records: 1 },
     ]
     return report
   })
   const html = get('sources').innerHTML
-  assert.match(html, /Codex · Orca root · 26d99d19/)
-  assert.match(html, /Codex · Orca root · 77aa1234/)
-  assert.doesNotMatch(html, /Claude · Default · \.claude/)
+  assert.match(html, /Codex · Orca-managed · 26d99d19/)
+  assert.match(html, /Codex · Orca-managed · 77aa1234/)
+  assert.match(html, /Antigravity CLI · Orca-managed · agy-sessions/)
+  assert.match(html, /Pi · Env var · pi\/sessions/)
+  assert.doesNotMatch(html, /Claude · Local · \.claude/)
   assert.doesNotMatch(html, /class="src empty"/)
   assert.match(html, /<details class="source-selector">/)
   assert.match(html, /data-source-host="local"/)
@@ -862,7 +866,7 @@ test('source roots have distinct labels, omit undetected agents and retain visib
   assert.match(html, /Latest recorded usage/)
   assert.ok(html.includes(first), 'the full root path remains in the tooltip')
   assert.doesNotMatch(html, /<span class="name">\/Users/)
-  assert.match(get('notice').textContent, /^Claude · Folder · backup: Folder not found$/)
+  assert.match(get('notice').textContent, /^Claude · Custom · backup: Folder not found$/)
 })
 
 
@@ -1110,7 +1114,7 @@ test('the projects view hides an unauthorized focused remote project and asks fo
   assert.equal(get('projects-body').hidden, true, 'an unmatched focus never falls back to the local project')
 })
 
-test('the settings dialog shows Chinese first with a smaller shaded English block and saves changed keys', async () => {
+test('the settings dialog follows the panel language and saves changed keys', async () => {
   const saved = []
   const settings = {
     async get(key) {
@@ -1127,18 +1131,97 @@ test('the settings dialog shows Chinese first with a smaller shaded English bloc
   assert.equal(get('setting-sshHosts').value, 'H20')
   assert.equal(get('setting-defaultRange').value, '7d')
   const html = readFileSync(new URL('../src/panel/panel.html', import.meta.url), 'utf8')
-  assert.match(html, /<span class="setting-title"><span class="setting-zh">SSH 主机<\/span><span class="setting-en" lang="en">SSH hosts<\/span><\/span>/, 'English title stays inline after the Chinese title')
+  assert.doesNotMatch(html, /class="setting-(?:zh|en|desc-zh|desc-en)"/, 'settings dialog shows one active language instead of stacked bilingual text')
+  assert.match(html, /<span class="setting-title" data-i18n="settings\.field\.sshHosts">SSH hosts<\/span>/)
+  assert.match(html, /<p class="setting-desc" id="setting-sshHosts-desc" data-i18n="settings\.desc\.sshHosts">/)
   assert.match(html, /class="setting-tip" data-tip-key="settings.tip.sshHosts"/, 'each setting title has a tips button')
   assert.match(html, /<dialog id="settings-dlg"[\s\S]*<div id="settings-tip" class="tip settings-tip" role="tooltip" hidden><\/div>\s*<\/dialog>/, 'the tip bubble lives inside the modal dialog so it paints in the top layer')
-  assert.match(html, /<p class="setting-desc-zh"[^>]*>[^<]*SSH 主机[^<]*<\/p>\s*<p class="setting-desc-en"[^>]*lang="en">/)
-  const css = readFileSync(new URL('../src/panel/panel.css', import.meta.url), 'utf8')
-  assert.match(css, /\.setting-en \{[^}]*display: inline-block[^}]*font-size: 10\.5px/s)
-  assert.match(css, /\.setting-desc-en \{[^}]*display: block[^}]*font-size: 10\.5px[^}]*background:/s)
+  assert.match(html, /<option value="1d" data-i18n="range\.1d">Today<\/option>/)
   get('setting-sshHosts').value = 'H20\naliyun'
   get('setting-defaultRange').value = '30d'
   get('settings-save').listeners.click()
   await settle()
   assert.deepEqual(saved, [['sshHosts', 'H20\naliyun'], ['defaultRange', '30d']])
+  assert.equal(get('settings-dlg').open, false)
+})
+
+test('unified extra folders card switches agents, preserves drafts, updates badges and saves changed keys', async () => {
+  const saved = []
+  const settings = {
+    async get(key) {
+      if (key === undefined) {
+        return {
+          extraClaudeFolders: '',
+          extraCodexFolders: '~/cx-1\n~/cx-2',
+          extraOpencodeFolders: '',
+          extraAntigravityFolders: '',
+          extraPiFolders: '',
+          sshHosts: '',
+          disabledFolders: '',
+          defaultRange: '7d',
+        }
+      }
+      return undefined
+    },
+    async set(key, value) { saved.push([key, value]) },
+    onDidChange() {},
+  }
+  const { get, settle } = await mountPanel(undefined, settings)
+  const badges = new Map()
+  const makeTab = (id) => {
+    const badge = { textContent: '', hidden: true }
+    badges.set(id, badge)
+    const attrs = new Map([['aria-selected', 'false']])
+    const classes = new Set()
+    return {
+      dataset: { extraAgent: id },
+      classList: {
+        toggle(name, on) { on ? classes.add(name) : classes.delete(name) },
+        contains(name) { return classes.has(name) },
+      },
+      setAttribute(name, value) { attrs.set(name, value) },
+      getAttribute(name) { return attrs.get(name) },
+      querySelector(sel) { return sel === '.agent-tab-count' ? badge : null },
+      focus() {},
+    }
+  }
+  const tabs = ['claude', 'codex', 'opencode', 'antigravity', 'pi'].map(makeTab)
+  get('extra-agent-tabs').querySelectorAll = () => tabs
+  get('extra-agent-tabs').querySelector = (sel) => {
+    const match = /data-extra-agent="([^"]+)"/.exec(sel)
+    return tabs.find((tab) => tab.dataset.extraAgent === match?.[1]) ?? null
+  }
+
+  get('settings-btn').listeners.click()
+  await settle()
+  // Opens on the first agent that already has folders configured (codex).
+  assert.equal(get('setting-extraFolders').value, '~/cx-1\n~/cx-2')
+  assert.equal(badges.get('codex').textContent, '2')
+  assert.equal(badges.get('codex').hidden, false)
+  assert.equal(badges.get('pi').hidden, true)
+
+  // Switch to Pi and type a folder draft.
+  get('extra-agent-tabs').listeners.click({ target: { closest: () => tabs[4] } })
+  assert.equal(get('setting-extraFolders').placeholder, '~/backup/.pi/agent/sessions')
+  assert.equal(get('setting-extraFolders').value, '')
+  get('setting-extraFolders').value = '~/pi-backup'
+  get('setting-extraFolders').listeners.input({ target: { value: '~/pi-backup' } })
+  assert.equal(badges.get('pi').textContent, '1')
+  assert.equal(badges.get('pi').hidden, false)
+
+  // Switch to OpenCode and back to Codex: drafts remain intact.
+  get('extra-agent-tabs').listeners.click({ target: { closest: () => tabs[2] } })
+  assert.equal(get('setting-extraFolders').value, '')
+  get('setting-extraFolders').value = '~/oc-backup'
+  get('extra-agent-tabs').listeners.click({ target: { closest: () => tabs[1] } })
+  assert.equal(get('setting-extraFolders').value, '~/cx-1\n~/cx-2')
+
+  get('settings-save').listeners.click()
+  await settle()
+  assert.deepEqual(saved, [
+    ['extraOpencodeFolders', '~/oc-backup'],
+    ['extraPiFolders', '~/pi-backup'],
+  ])
   assert.equal(get('settings-dlg').open, false)
 })
 

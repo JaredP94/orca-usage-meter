@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { DEFAULT_CATALOG, estimateCostUsd } from '../core/pricing.mjs';
-import { parseJson } from '../core/records.mjs';
+import { PI_BRIDGED_PROVIDERS, parseJson, yearCheck } from '../core/records.mjs';
 import { sessionKey } from '../core/sessions.mjs';
 import { summarizePerformance } from '../core/session-performance.mjs';
 import { NameDict } from '../core/table.mjs';
@@ -19,6 +19,9 @@ const BUFFERED_STREAM_TPS = 800;
 const BUFFERED_STREAM_SHARE = 0.25;
 const TURN_MARKERS = ['"task_complete"', '"turn_complete"'].map((marker) => Buffer.from(marker));
 const CLAUDE_TITLE_MARKERS = ['"custom-title"', '"summary"', '"user"'].map((marker) => Buffer.from(marker));
+const PI_TITLE_MARKERS = ['"session"', '"session_info"', '"user"'].map((marker) => Buffer.from(marker));
+const PI_TIME_MARKERS = ['"assistant"'].map((marker) => Buffer.from(marker));
+const validPiYear = yearCheck();
 
 export function createSessionDetails(platform = process.platform) {
   const paths = pathFor(platform);
@@ -33,6 +36,7 @@ export function createSessionDetails(platform = process.platform) {
   async function titles(files, folders, { selectedId } = {}) {
     const jobs = new Map();
     const claudeFiles = [];
+    const piFiles = [];
     for (const { id, table } of files) {
       if (!table.length || !paths.isAbsolute(id)) continue;
       const provider = table.nameAt('provider', 0);
@@ -48,6 +52,9 @@ export function createSessionDetails(platform = process.platform) {
           const sessionId = selectedId ?? table.nameAt('sessionId', 0);
           if (sessionId) claudeFiles.push({ file: id, sessionId });
         }
+      } else if (provider === 'pi' && /\.jsonl$/i.test(id)) {
+        const sessionId = selectedId ?? table.nameAt('sessionId', 0);
+        if (sessionId) piFiles.push({ file: id, sessionId });
       }
     }
     const codexRoots = folders.filter(({ kind, state, path }) => kind === 'codex' && state !== 'off' && paths.isAbsolute(path));
@@ -84,6 +91,18 @@ export function createSessionDetails(platform = process.platform) {
         return [sessionKey('claude', 'local', sessionId), title];
       }));
       for (const [key, title] of fallback) {
+        if (title && !labels.has(key)) labels.set(key, title);
+      }
+    }
+    if (piFiles.length) {
+      const piTitles = await Promise.all(piFiles.map(async ({ file, sessionId }) => {
+        const cacheKey = selectedId ? JSON.stringify([file, sessionId]) : file;
+        keepKeys.add(cacheKey);
+        const found = await fileMemo(selectedId ? selectedTitles : indexes, cacheKey,
+          () => transcriptKey(file), () => readPiTranscriptTitle(file, sessionId));
+        return [sessionKey('pi', 'local', found?.sessionId || sessionId), found?.title || null];
+      }));
+      for (const [key, title] of piTitles) {
         if (title && !labels.has(key)) labels.set(key, title);
       }
     }
@@ -163,6 +182,11 @@ export function createSessionDetails(platform = process.platform) {
         if (!paths.isAbsolute(file)) continue;
         mergeSamples(samples, await fromDb(timing, JSON.stringify([file, id]), file, (db) => readOpenCodeTimes(db, id)));
       }
+    } else if (provider === 'pi') {
+      for (const { id: file } of sourceFiles) {
+        if (!paths.isAbsolute(file) || !/\.jsonl$/i.test(file)) continue;
+        mergeSamples(samples, await fileMemo(timing, file, () => transcriptKey(file), () => readPiTimes(file)));
+      }
     } else if (isTurn) {
       for (const { id: file } of sourceFiles) {
         if (!paths.isAbsolute(file) || !/\.jsonl(?:\.zst)?$/i.test(file)) continue;
@@ -185,6 +209,9 @@ export function createSessionDetails(platform = process.platform) {
       if (provider === 'antigravity') return fromDb(contexts, key, file, (db) => readAntigravityContext(db, { catalog }));
       if ((provider === 'claude' || provider === 'codex') && /\.jsonl(?:\.zst)?$/i.test(file)) {
         return fileMemo(contexts, key, () => transcriptKey(file), () => readTranscriptContext(file, provider, id, { catalog }));
+      }
+      if (provider === 'pi' && /\.jsonl$/i.test(file)) {
+        return fileMemo(contexts, key, () => transcriptKey(file), () => readTranscriptContext(file, 'pi', id, { catalog }));
       }
       return null;
     }));
@@ -229,6 +256,10 @@ export function createSessionDetails(platform = process.platform) {
       }
       addCodexTurnTokens(samples, parts);
       result = summarizePerformance(samples.values(), 'turn');
+    } else if (provider === 'pi') {
+      const samples = new Map();
+      for (const file of remote.files ?? []) addPiTimingSamples(samples, file.rows ?? []);
+      result = summarizePerformance(samples.values(), 'generation');
     }
     return rememberRemote(remoteTiming, key, result);
   }
@@ -239,7 +270,7 @@ export function createSessionDetails(platform = process.platform) {
     const key = remoteCacheKey(summary, remote, catalog);
     if (remoteContexts.has(key)) return remoteContexts.get(key);
     let result = null;
-    if (provider === 'claude' || provider === 'codex') {
+    if (provider === 'claude' || provider === 'codex' || provider === 'pi') {
       const reports = (remote.files ?? []).map((file) => buildTranscriptContext(provider, id, file.rows ?? [], { catalog }));
       result = freshestReport(reports);
     } else if (provider === 'opencode') {
@@ -524,4 +555,71 @@ async function readCodexTimes(path) {
     }),
   });
   return result.status === 'read' && !result.error ? samples : null;
+}
+
+function addPiTimingSamples(samples, rows) {
+  for (const row of rows) {
+    if (row?.type !== 'message') continue;
+    const msg = row.message;
+    if (!msg || typeof msg !== 'object' || msg.role !== 'assistant' || !msg.usage) continue;
+    if (PI_BRIDGED_PROVIDERS.has(String(msg.provider ?? '').toLowerCase())) continue;
+    if (msg.stopReason === 'error' || msg.stopReason === 'aborted') continue;
+    const output = typeof msg.usage.output === 'number' && Number.isFinite(msg.usage.output) ? msg.usage.output : 0;
+    const outerMs = typeof row.timestamp === 'string' ? Date.parse(row.timestamp) : NaN;
+    const innerMs = typeof msg.timestamp === 'number' && Number.isFinite(msg.timestamp) ? msg.timestamp : NaN;
+    if (!validPiYear(outerMs) || !Number.isFinite(innerMs) || outerMs <= innerMs || output <= 0) continue;
+    const key = typeof row.id === 'string' && row.id ? JSON.stringify(['pi', row.id, outerMs]) : `row:${samples.size}`;
+    // Pi logs start time (message.timestamp) and finish time (entry.timestamp) without TTFT.
+    samples.set(key, { firstMs: null, durationMs: outerMs - innerMs, streamMs: null, tokens: output });
+  }
+}
+
+async function readPiTimes(path) {
+  const samples = new Map();
+  const result = await readTranscript({
+    fs,
+    file: { path, compressed: false },
+    markers: PI_TIME_MARKERS,
+    open: () => ({
+      push(text) {
+        const rows = [];
+        for (const line of text.split('\n')) {
+          const row = parseJson(line);
+          if (row) rows.push(row);
+        }
+        addPiTimingSamples(samples, rows);
+      },
+    }),
+  });
+  return result.status === 'read' && !result.error ? samples : null;
+}
+
+async function readPiTranscriptTitle(path, fallbackSessionId) {
+  let sessionId = fallbackSessionId;
+  let named = '';
+  let firstPrompt = '';
+  const result = await readTranscript({
+    fs,
+    file: { path, compressed: false },
+    markers: PI_TITLE_MARKERS,
+    open: () => ({
+      push(text) {
+        for (const line of text.split('\n')) {
+          const row = parseJson(line);
+          if (!row) continue;
+          if (row.type === 'session' && typeof row.id === 'string' && row.id.trim()) {
+            sessionId = row.id.trim();
+          } else if (row.type === 'session_info') {
+            const title = cleanTitle(row.name);
+            if (title) named = title;
+          } else if (!firstPrompt && row.type === 'message' && row.message?.role === 'user') {
+            const prompt = claudePromptText(row.message.content);
+            if (prompt) firstPrompt = truncatePreview(prompt);
+          }
+        }
+      },
+    }),
+  });
+  if (result.status !== 'read' || result.error) return null;
+  return { sessionId, title: named || firstPrompt || null };
 }

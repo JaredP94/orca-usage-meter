@@ -4,7 +4,7 @@
   "name": "Usage Meter",
   "version": "1.1.2",
   "execution": "trusted-worker",
-  "description": "Track tokens, context usage and estimated API costs for Claude Code, Codex, OpenCode and Antigravity CLI. Inspect a session or compare usage by day, project, workspace, model and machine. Reads local records and optional SSH sources.",
+  "description": "Track tokens, context usage and estimated API costs for Claude Code, Codex, OpenCode, Antigravity CLI and Pi. Inspect a session or compare usage by day, project, workspace, model and machine. Reads local records and optional SSH sources.",
   "author": {
     "name": "WangDF-X",
     "url": "https://github.com/WangDF-X"
@@ -68,6 +68,33 @@
         "multiline": true,
         "default": "",
         "placeholder": "~/backup/.codex"
+      },
+      {
+        "key": "extraOpencodeFolders",
+        "title": "额外 OpenCode 文件夹 | Extra OpenCode folders",
+        "description": "每行一个文件夹或数据库路径，会与 ~/.local/share/opencode 一起读取。可填写包含 opencode*.db 的目录，或直接填写 .db 文件路径。 | One folder or database path per line, read along with ~/.local/share/opencode. Use a folder holding opencode*.db files, or a .db file path.",
+        "type": "string",
+        "multiline": true,
+        "default": "",
+        "placeholder": "~/backup/opencode"
+      },
+      {
+        "key": "extraAntigravityFolders",
+        "title": "额外 Antigravity 文件夹 | Extra Antigravity folders",
+        "description": "每行一个文件夹，会与默认目录和 Orca 托管目录一起读取。可填写包含会话 .db 的目录，或类似 agy-sessions 的会话根目录。 | One folder per line, read along with the default and Orca-managed folders. Use a folder of conversation .db files, or an agy-sessions root.",
+        "type": "string",
+        "multiline": true,
+        "default": "",
+        "placeholder": "~/backup/agy-sessions"
+      },
+      {
+        "key": "extraPiFolders",
+        "title": "额外 Pi 文件夹 | Extra Pi folders",
+        "description": "每行一个文件夹，会与 ~/.pi/agent/sessions 一起读取。可填写包含 sessions 目录的文件夹，或存放 Pi .jsonl 会话记录的文件夹。 | One folder per line, read along with ~/.pi/agent/sessions. Use a folder that holds a sessions directory, or a folder of Pi .jsonl transcripts.",
+        "type": "string",
+        "multiline": true,
+        "default": "",
+        "placeholder": "~/backup/.pi/agent/sessions"
       },
       {
         "key": "sshHosts",

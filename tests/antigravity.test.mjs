@@ -452,6 +452,25 @@ test('Antigravity attributes multi-workspace Orca chat sessions to the project w
     assert.equal(row.cwd, expectedCwd, sessionId);
     assert.equal(row.project, expectedProject, sessionId);
   }
+  const extraFolder = path.join(home, 'extra-agy');
+  await fs.mkdir(extraFolder, { recursive: true });
+  const extraFile = path.join(extraFolder, '00000000-0000-4000-8000-000000000099.db');
+  await fs.copyFile(file, extraFile);
+  const extraCopy = new sqlite.DatabaseSync(extraFile);
+  try {
+    extraCopy.prepare('DELETE FROM gen_metadata').run();
+    const rowUsage = wire([2, 100], [3, 20], [4, 7], [5, 50], [9, 5], [10, 15], [11, 'extra-only']);
+    extraCopy.prepare('INSERT INTO gen_metadata VALUES (?, ?)').run(1, wire([1, wire([4, rowUsage], [19, 'gemini'], [9, wire([4, wire([1, 1800000000])])])]));
+  } finally {
+    extraCopy.close();
+  }
+  const missingExtra = path.join(home, 'missing-agy');
+  const scannerWithExtra = createScanner({ home, env: { ORCA_USER_DATA_PATH: customUserData }, threads: 0 });
+  scannerWithExtra.setExtraRoots({ antigravity: [extraFolder, missingExtra], disabled: [path.join(home, '.gemini', 'antigravity-cli', 'conversations')] });
+  const withExtra = await scannerWithExtra.scan({ force: true });
+  const extraFolders = withExtra.folders.filter((f) => f.kind === 'antigravity' && f.source === 'extra');
+  assert.deepEqual(extraFolders.map((f) => [f.path, f.state, f.records]), [[extraFolder, 'ok', 1], [missingExtra, 'warning', 0]]);
+  assert.equal(withExtra.folders.find((f) => f.kind === 'antigravity' && f.source === 'orca').records, cases.length);
 
   // Also verify pure URI parsing across win32 and linux regardless of host OS.
   for (const [targetPlatform, uris, expectedCwd] of [

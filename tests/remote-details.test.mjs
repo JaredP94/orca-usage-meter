@@ -319,3 +319,65 @@ test('compact context builder accepts rows from the remote projection without lo
   assert.equal(context.latest.tokens, 120);
   assert.equal(context.latest.limit, 200_000);
 });
+
+test('Pi remote detail projection supports context, duration, and titles', async () => {
+  const { parseListing, readScript } = await import('../src/node/ssh-script.mjs');
+  const listed = parseListing('\x1eF\tpi\t120\t1700000000\t/home/u/.pi/agent/sessions/--app--/s1.jsonl\n\x1eE\n');
+  assert.deepEqual(listed, [{ kind: 'pi', path: '/home/u/.pi/agent/sessions/--app--/s1.jsonl', size: 120, key: '120:1700000000' }]);
+  assert.match(readScript([{ path: '/home/u/.pi/agent/sessions/--app--/s1.jsonl', kind: 'pi', offset: 0, size: 120 }]), /"type":"session"/);
+
+  const t0 = Date.UTC(2026, 11, 20, 10, 0, 0);
+  const detail = {
+    provider: 'pi',
+    id: 'pi-r1',
+    version: 'v1',
+    files: [{
+      path: '/home/u/.pi/agent/sessions/--app--/s1.jsonl',
+      rows: [
+        { type: 'message', id: 'u1', message: { role: 'user' }, arrivals: [['messages', 20]] },
+        { type: 'message', id: 'a1', timestamp: new Date(t0 + 4_000).toISOString(), message: { role: 'assistant', provider: 'openai-codex', model: 'gpt-6.2-sol', stopReason: 'stop', timestamp: t0, usage: { input: 300, output: 80, cacheRead: 200, cacheWrite: 0 } } },
+        { type: 'message', id: 'e1', timestamp: new Date(t0 + 9_000).toISOString(), message: { role: 'assistant', provider: 'openai-codex', model: 'gpt-6.2-sol', stopReason: 'aborted', timestamp: t0 + 5_000, usage: { input: 50, output: 0, cacheRead: 0, cacheWrite: 0 } } },
+      ],
+    }],
+  };
+  const details = createSessionDetails();
+  const context = await details.context({ id: 'pi-r1', provider: 'pi', host: 'ssh:box' }, [], new Map(), DEFAULT_CATALOG, detail);
+  const perf = await details.performance({ id: 'pi-r1', provider: 'pi', host: 'ssh:box' }, [], new Map(), detail);
+  assert.equal(context.latest.tokens, 500);
+  assert.deepEqual(perf, {
+    kind: 'generation',
+    sampleCount: 1,
+    first: null,
+    duration: { value: 4_000, samples: 1 },
+    speed: null,
+  });
+});
+
+test('Pi remote title and detail Python scripts match local context, duration, and title', { skip: !hasShell }, async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'um-pi-remote-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 's1.jsonl');
+  const t0 = Date.UTC(2026, 11, 20, 10, 0, 0);
+  await fs.writeFile(file, [
+    { type: 'session', id: 'pi-py', timestamp: new Date(t0).toISOString(), cwd: '/repo/app' },
+    { type: 'message', id: 'u1', timestamp: new Date(t0 + 10).toISOString(), message: { role: 'user', content: [{ type: 'text', text: 'Inspect remote Pi session' }], timestamp: t0 + 10 } },
+    { type: 'message', id: 'a1', timestamp: new Date(t0 + 3_010).toISOString(), message: { role: 'assistant', provider: 'openai-codex', model: 'gpt-6.2-sol', stopReason: 'stop', timestamp: t0 + 10, usage: { input: 100, output: 20, cacheRead: 50, cacheWrite: 0 } } },
+    { type: 'compaction', id: 'c1', timestamp: new Date(t0 + 3_100).toISOString(), summary: 'Compacted summary' },
+    { type: 'session_info', id: 'si1', timestamp: new Date(t0 + 3_200).toISOString(), name: 'Remote Pi Title' },
+  ].map((row) => JSON.stringify(row)).join('\n') + '\n');
+
+  const titleRes = spawnSync('sh', ['-s'], { input: titleScript([{ provider: 'pi', id: 'pi-py', path: posixPath(file) }]), encoding: 'utf8', maxBuffer: 32 << 20 });
+  assert.equal(titleRes.status, 0, titleRes.stderr);
+  const titles = parseTitleOutput(titleRes.stdout);
+  assert.equal(titles.get('pi\u0000pi-py'), 'Remote Pi Title');
+
+  const localContext = await readTranscriptContext(file, 'pi', 'pi-py', { catalog: DEFAULT_CATALOG });
+  const detail = runDetail('pi', 'pi-py', file);
+  const details = createSessionDetails();
+  const remoteContext = await details.context({ id: 'pi-py', provider: 'pi', host: 'ssh:box' }, [], new Map(), DEFAULT_CATALOG, detail);
+  const perf = await details.performance({ id: 'pi-py', provider: 'pi', host: 'ssh:box' }, [], new Map(), detail);
+  assert.deepEqual(remoteContext, localContext);
+  assert.equal(remoteContext.compactions, 1);
+  assert.equal(remoteContext.latest.tokens, 150);
+  assert.equal(perf.duration.value, 3_000);
+});

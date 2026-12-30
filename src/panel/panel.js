@@ -24,8 +24,28 @@ const EXTERNAL_URLS = new Set([
   'https://github.com/WangDF-X/orca-usage-meter',
   'https://github.com/WangDF-X/orca-usage-meter/issues/new',
 ])
-const SETTINGS_KEYS = ['extraClaudeFolders', 'extraCodexFolders', 'sshHosts', 'disabledFolders', 'defaultRange']
-const SETTING_DEFAULTS = { extraClaudeFolders: '', extraCodexFolders: '', sshHosts: '', disabledFolders: '', defaultRange: '7d' }
+const EXTRA_FOLDER_AGENTS = [
+  { id: 'claude', key: 'extraClaudeFolders', placeholder: '~/backup/.claude', hintKey: 'settings.extraHint.claude' },
+  { id: 'codex', key: 'extraCodexFolders', placeholder: '~/backup/.codex', hintKey: 'settings.extraHint.codex' },
+  { id: 'opencode', key: 'extraOpencodeFolders', placeholder: '~/backup/opencode', hintKey: 'settings.extraHint.opencode' },
+  { id: 'antigravity', key: 'extraAntigravityFolders', placeholder: '~/backup/agy-sessions', hintKey: 'settings.extraHint.antigravity' },
+  { id: 'pi', key: 'extraPiFolders', placeholder: '~/backup/.pi/agent/sessions', hintKey: 'settings.extraHint.pi' },
+]
+const EXTRA_FOLDER_KEYS = EXTRA_FOLDER_AGENTS.map((agent) => agent.key)
+const OTHER_SETTING_KEYS = ['sshHosts', 'disabledFolders', 'defaultRange']
+const SETTINGS_KEYS = [...EXTRA_FOLDER_KEYS, ...OTHER_SETTING_KEYS]
+const SETTING_DEFAULTS = {
+  extraClaudeFolders: '',
+  extraCodexFolders: '',
+  extraOpencodeFolders: '',
+  extraAntigravityFolders: '',
+  extraPiFolders: '',
+  sshHosts: '',
+  disabledFolders: '',
+  defaultRange: '7d',
+}
+let activeExtraAgent = 'claude'
+let extraFolderDrafts = {}
 const RADIO_GROUPS = ['dashboard-mode', 'ranges', 'project-ranges', 'scope', 'providers', 'hosts', 'trend-mode', 'bd-mode']
 const trendVisibility = { tokens: true, cost: true }
 
@@ -252,7 +272,7 @@ function sourceLabel(source) {
   const name = parts.at(-1) || t('src.root')
   const type = SOURCE_TYPE_KEYS.has(source.source) ? t(`src.type.${source.source}`) : t('src.type.extra')
   let id = name
-  if (source.source === 'orca') id = (name === 'home' ? parts.at(-2) || name : name).slice(0, 8)
+  if (source.source === 'orca') id = name === 'home' ? (parts.at(-2) || name).slice(0, 8) : name
   else if (name === 'home' || name === 'claude' || name === 'codex' || source.provider === 'pi') id = parts.slice(-2).join('/')
   return `${provider} · ${type} · ${id}`
 }
@@ -1386,6 +1406,53 @@ function bindPricesAndNotes() {
 let settingsSnapshot = null
 let settingsReadId = 0
 
+const countSettingLines = (text) => String(text ?? '').split(/\r?\n/).filter((line) => line.trim() !== '').length
+const extraAgentMeta = (id) => EXTRA_FOLDER_AGENTS.find((agent) => agent.id === id) ?? EXTRA_FOLDER_AGENTS[0]
+
+function renderExtraBadges() {
+  const tabs = $('extra-agent-tabs')
+  if (!tabs) return
+  for (const btn of tabs.querySelectorAll?.('[data-extra-agent]') ?? []) {
+    const id = btn.dataset?.extraAgent
+    const agent = extraAgentMeta(id)
+    const badge = btn.querySelector?.('.agent-tab-count')
+    if (!badge) continue
+    const count = countSettingLines(extraFolderDrafts[agent.key])
+    badge.textContent = count > 0 ? String(count) : ''
+    badge.hidden = count === 0
+  }
+}
+
+function renderExtraFolders() {
+  const tabs = $('extra-agent-tabs')
+  const field = $('setting-extraFolders')
+  const hint = $('extra-folder-hint')
+  const active = extraAgentMeta(activeExtraAgent)
+  activeExtraAgent = active.id
+  if (tabs) {
+    for (const btn of tabs.querySelectorAll?.('[data-extra-agent]') ?? []) {
+      const id = btn.dataset?.extraAgent
+      const selected = id === active.id
+      btn.classList?.toggle('active', selected)
+      btn.setAttribute?.('aria-selected', String(selected))
+    }
+  }
+  renderExtraBadges()
+  if (hint) hint.textContent = t(active.hintKey)
+  if (field) {
+    field.value = extraFolderDrafts[active.key] ?? ''
+    field.placeholder = active.placeholder
+  }
+}
+
+function selectExtraAgent(id, focusTab = false) {
+  const field = $('setting-extraFolders')
+  if (field) extraFolderDrafts[extraAgentMeta(activeExtraAgent).key] = field.value
+  activeExtraAgent = extraAgentMeta(id).id
+  renderExtraFolders()
+  if (focusTab) $('extra-agent-tabs')?.querySelector?.(`[data-extra-agent="${activeExtraAgent}"]`)?.focus?.()
+}
+
 async function openSettings() {
   const dlg = $('settings-dlg')
   const status = $('settings-status')
@@ -1411,7 +1478,11 @@ async function openSettings() {
     if (read !== settingsReadId) return
     if (!['1d', '7d', '30d', '90d', 'all'].includes(values.defaultRange)) values.defaultRange = SETTING_DEFAULTS.defaultRange
     settingsSnapshot = values
-    for (const key of SETTINGS_KEYS) {
+    extraFolderDrafts = Object.fromEntries(EXTRA_FOLDER_KEYS.map((key) => [key, values[key]]))
+    const firstWithValue = EXTRA_FOLDER_AGENTS.find((agent) => countSettingLines(values[agent.key]) > 0)
+    activeExtraAgent = firstWithValue ? firstWithValue.id : 'claude'
+    renderExtraFolders()
+    for (const key of OTHER_SETTING_KEYS) {
       const field = $('setting-' + key)
       if (field) field.value = values[key]
     }
@@ -1426,8 +1497,11 @@ async function saveSettings() {
   if (!settingsSnapshot) return
   const status = $('settings-status')
   const save = $('settings-save')
+  const extraField = $('setting-extraFolders')
+  if (extraField) extraFolderDrafts[extraAgentMeta(activeExtraAgent).key] = extraField.value
   const values = {}
-  for (const key of SETTINGS_KEYS) values[key] = $('setting-' + key)?.value ?? SETTING_DEFAULTS[key]
+  for (const key of EXTRA_FOLDER_KEYS) values[key] = extraFolderDrafts[key] ?? SETTING_DEFAULTS[key]
+  for (const key of OTHER_SETTING_KEYS) values[key] = $('setting-' + key)?.value ?? SETTING_DEFAULTS[key]
   if (!host?.settings?.set) {
     status.textContent = t('settings.saveFailed', { err: 'settings unavailable' })
     return
@@ -1460,6 +1534,26 @@ function bindSettings() {
   $('settings-cancel').addEventListener('click', close)
   $('settings-save').addEventListener('click', saveSettings)
   $('settings-body').addEventListener('scroll', () => { $('settings-tip').hidden = true })
+  const tabs = $('extra-agent-tabs')
+  tabs?.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('[data-extra-agent]')
+    if (btn) selectExtraAgent(btn.dataset.extraAgent)
+  })
+  tabs?.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+    const idx = EXTRA_FOLDER_AGENTS.findIndex((agent) => agent.id === activeExtraAgent)
+    const next = e.key === 'Home'
+      ? 0
+      : e.key === 'End'
+        ? EXTRA_FOLDER_AGENTS.length - 1
+        : (idx + (e.key === 'ArrowRight' ? 1 : -1) + EXTRA_FOLDER_AGENTS.length) % EXTRA_FOLDER_AGENTS.length
+    e.preventDefault()
+    selectExtraAgent(EXTRA_FOLDER_AGENTS[next].id, true)
+  })
+  $('setting-extraFolders')?.addEventListener('input', (e) => {
+    extraFolderDrafts[extraAgentMeta(activeExtraAgent).key] = e.target?.value ?? ''
+    renderExtraBadges()
+  })
 }
 
 function onChanged(change) {
@@ -1788,6 +1882,7 @@ function bindControls() {
       renderNote()
     }
     if (state.sync && $('sync-dlg')?.open) $('sync-body').innerHTML = syncBody(state.sync)
+    if ($('settings-dlg')?.open) renderExtraFolders()
   })
   $('sources').addEventListener('click', (e) => toggleSource(e.target.closest?.('button[data-source-path]')))
   host?.plugin?.on?.('usage.focus', onFocusChanged)
@@ -1820,7 +1915,7 @@ function refreshAfterSettingChange() {
 
 function onSettingChanged(change) {
   if (change?.key === 'defaultRange') return readDefaultRange()
-  if (!['extraClaudeFolders', 'extraCodexFolders', 'sshHosts', 'disabledFolders'].includes(change?.key)) return
+  if (![...EXTRA_FOLDER_KEYS, 'sshHosts', 'disabledFolders'].includes(change?.key)) return
   refreshAfterSettingChange()
 }
 

@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { createClaudeEvents, createCodexEvents } from '../core/context-events.mjs';
+import { createClaudeEvents, createCodexEvents, createPiEvents } from '../core/context-events.mjs';
 import { catalogContextWindow, resolveModelContextWindow } from '../core/model-context.mjs';
 import { parseJson } from '../core/records.mjs';
 import { apportion, createContextComposition, createContextTimeline } from '../core/session-context.mjs';
@@ -9,13 +9,15 @@ import { readTranscript } from './transcript-files.mjs';
 const MARKERS = {
   codex: ['"session_meta"', '"turn_context"', '"task_started"', '"turn_started"', '"token_count"', '"response_item"', '"compacted"'],
   claude: ['"user"', '"assistant"', '"attachment"', '"compact_boundary"'],
+  pi: ['"message"', '"compaction"', '"branch_summary"', '"custom_message"'],
 };
 
 export function createTranscriptContext(provider, id, { catalog = null } = {}) {
   const timeline = createContextTimeline();
   const history = createContextComposition();
   const isCodex = provider === 'codex';
-  const events = isCodex ? createCodexEvents(id) : createClaudeEvents();
+  const isPi = provider === 'pi';
+  const events = isCodex ? createCodexEvents(id) : isPi ? createPiEvents() : createClaudeEvents();
   let turnId;
   let windowSize;
   let basePrompt;
@@ -48,6 +50,8 @@ export function createTranscriptContext(provider, id, { catalog = null } = {}) {
         timeline.start(turnId);
       }
       if (start) windowSize = event.model_context_window ?? windowSize;
+    } else if (isPi) {
+      if (row.type === 'message' && row.message?.role === 'user') timeline.start(row.id || Symbol());
     } else {
       if ((row.sessionId && row.sessionId !== id) || row.isSidechain) return;
       if (isClaudePrompt(row)) timeline.start(row.uuid || Symbol());
@@ -70,7 +74,8 @@ export function createTranscriptContext(provider, id, { catalog = null } = {}) {
         const limit = isCodex
           ? (catalogContextWindow(event.model, catalog) ?? row.payload.info.model_context_window ?? windowSize)
           : resolveModelContextWindow(event.model, catalog, { tokens });
-        if (!timeline.request(Date.parse(event.ts), tokens, limit)) continue;
+        const at = Number.isFinite(event.ms) ? event.ms : Date.parse(event.ts);
+        if (!timeline.request(at, tokens, limit)) continue;
         if (isCodex) {
           // Keep the recorded base prompt outside the rolling history so it counts once per request.
           // A stored model prompt is not evidence of what was sent after switching models.

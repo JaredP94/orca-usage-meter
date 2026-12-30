@@ -20,26 +20,57 @@ export function createAntigravitySource({ platform, env, home, fs, names }) {
   return { scan, reset: () => scanners.clear() };
 
   async function scan(options = {}) {
-    const dirs = new Set([p.join(base, '.gemini', 'antigravity-cli', 'conversations')]);
+    const defaultDir = p.join(base, '.gemini', 'antigravity-cli', 'conversations');
+    const dirs = new Set([defaultDir]);
+    const dirOwners = new Map([[defaultDir, { root: defaultDir, source: 'default' }]]);
     const sources = [], folders = [];
     let changed = false;
     const warnings = new Set();
     const off = isTurnedOff(root, options.disabled, platform);
+    const discoverContainer = async (container, sourceKind, warnSet) => {
+      const subDirs = [];
+      const entries = await fs.readdir(container, { withFileTypes: true });
+      for (const item of entries) {
+        if (!item.isDirectory()) continue;
+        const dir = p.join(container, item.name, 'conversations');
+        try {
+          if ((await fs.lstat(dir)).isDirectory()) subDirs.push(dir);
+        } catch (err) {
+          if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') warnSet.add('Cannot inspect some Orca sessions');
+        }
+      }
+      for (const dir of subDirs) {
+        dirs.add(dir);
+        if (!dirOwners.has(dir)) dirOwners.set(dir, { root: container, source: sourceKind });
+      }
+      return { entries, subDirs };
+    };
     // Orca isolates each managed session on every OS. Inspect only immediate, real directories.
     if (!off) {
       try {
-        const entries = await fs.readdir(root, { withFileTypes: true });
-        for (const item of entries) {
-          if (!item.isDirectory()) continue;
-          const dir = p.join(root, item.name, 'conversations');
-          try {
-            if ((await fs.lstat(dir)).isDirectory()) dirs.add(dir);
-          } catch (err) {
-            if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') warnings.add('Cannot inspect some Orca sessions');
-          }
-        }
+        await discoverContainer(root, 'orca', warnings);
       } catch (err) {
         if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') warnings.add('Cannot list Orca sessions');
+      }
+    }
+    const extraList = Array.isArray(options.extra) ? options.extra.filter((entry) => typeof entry === 'string' && entry) : [];
+    const extraMeta = new Map();
+    for (const extraDir of extraList) {
+      if (isTurnedOff(extraDir, options.disabled, platform)) {
+        extraMeta.set(extraDir, { off: true, warnings: new Set(), files: 0, records: 0, latestRecordAt: null });
+        continue;
+      }
+      const meta = { off: false, warnings: new Set(), files: 0, records: 0, latestRecordAt: null };
+      extraMeta.set(extraDir, meta);
+      try {
+        const { entries, subDirs } = await discoverContainer(extraDir, 'extra', meta.warnings);
+        if (entries.some((item) => item.isFile() && DB_NAME.test(item.name)) || !subDirs.length) {
+          dirs.add(extraDir);
+          if (!dirOwners.has(extraDir)) dirOwners.set(extraDir, { root: extraDir, source: 'extra' });
+        }
+      } catch (err) {
+        if (err?.code === 'ENOENT' || err?.code === 'ENOTDIR') meta.warnings.add('Folder not found');
+        else meta.warnings.add(`Cannot open folder (${err?.code ?? 'error'})`);
       }
     }
     for (const dir of scanners.keys()) if (!dirs.has(dir)) changed = scanners.delete(dir) || changed;
@@ -51,8 +82,18 @@ export function createAntigravitySource({ platform, env, home, fs, names }) {
       changed ||= result.changed;
       const f = result.folder;
       if (!f) continue;
-      if (!dir.startsWith(root + p.sep)) {
+      const owner = dirOwners.get(dir);
+      if (owner?.source === 'default') {
         folders.push(f);
+        continue;
+      }
+      if (owner?.source === 'extra') {
+        const meta = extraMeta.get(owner.root);
+        if (!meta) continue;
+        meta.files += f.files;
+        meta.records += f.records;
+        if (f.latestRecordAt && (!meta.latestRecordAt || f.latestRecordAt > meta.latestRecordAt)) meta.latestRecordAt = f.latestRecordAt;
+        if (f.message) meta.warnings.add(f.message);
         continue;
       }
       files += f.files;
@@ -62,9 +103,16 @@ export function createAntigravitySource({ platform, env, home, fs, names }) {
     }
     if (files || warnings.size || off) {
       folders.push({
-        path: root, kind: 'antigravity', source: 'default', files, records, latestRecordAt,
+        path: root, kind: 'antigravity', source: 'orca', files, records, latestRecordAt,
         state: off ? 'off' : warnings.size ? 'warning' : records ? 'ok' : 'empty',
         ...(warnings.size ? { message: [...warnings].join('; ') } : {}),
+      });
+    }
+    for (const [extraDir, meta] of extraMeta) {
+      folders.push({
+        path: extraDir, kind: 'antigravity', source: 'extra', files: meta.files, records: meta.records, latestRecordAt: meta.latestRecordAt,
+        state: meta.off ? 'off' : meta.warnings.size ? 'warning' : meta.records ? 'ok' : 'empty',
+        ...(meta.warnings.size ? { message: [...meta.warnings].join('; ') } : {}),
       });
     }
     // The shared record store deduplicates by session and response across all roots.

@@ -191,7 +191,7 @@ Usage Meter reads:
 
 - **Claude Code** and **Codex** transcripts;
 - **OpenCode** and **Antigravity CLI** databases on this machine and on SSH hosts;
-- **Pi** sessions on this machine, from `~/.pi/agent/sessions` or `PI_CODING_AGENT_DIR` (global and project usage only);
+- **Pi** sessions on this machine and on SSH hosts, from `~/.pi/agent/sessions`, `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR`, or `settings.json` `sessionDir`;
 - **Linux or macOS SSH hosts** that you add explicitly under **Settings → Plugins → Usage Meter** → **SSH hosts**, using a `~/.ssh/config` alias or `user@host`;
 - optional extra folders for local transcripts under the same settings.
 

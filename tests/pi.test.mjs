@@ -215,6 +215,36 @@ test('PI_CODING_AGENT_DIR replaces the default folder', async (t) => {
   assert.deepEqual([fallback.folder.path, fallback.folder.source, fallback.folder.records], [fx.sessions, 'default', 1]);
 });
 
+test('PI_CODING_AGENT_SESSION_DIR and settings.json sessionDir override the sessions directory', async (t) => {
+  const fx = await fixture(t);
+  const directDir = path.join(fx.base, 'flat-sessions');
+  await fs.mkdir(directDir, { recursive: true });
+  await fs.writeFile(path.join(directDir, 'd1.jsonl'), jsonl(session('d1'), message('md1')));
+  const direct = await createPiSource({ home: fx.base, env: { PI_CODING_AGENT_SESSION_DIR: directDir } }).scan();
+  assert.deepEqual([direct.folder.path, direct.folder.source, direct.folder.records], [directDir, 'environment', 1]);
+
+  const customDir = path.join(fx.base, '.pi', 'agent', 'custom-sessions');
+  await fs.mkdir(customDir, { recursive: true });
+  await fs.writeFile(path.join(customDir, 'c1.jsonl'), jsonl(session('c1'), message('mc1')));
+  await fs.writeFile(path.join(fx.base, '.pi', 'agent', 'settings.json'), JSON.stringify({ sessionDir: 'custom-sessions' }));
+  await fs.writeFile(path.join(fx.base, '.pi', 'agent', 'auth.json'), '{"token":"secret"}');
+  const readFiles = [];
+  const spyFs = {
+    ...fs,
+    readFile: (file, ...rest) => {
+      readFiles.push(file);
+      return fs.readFile(file, ...rest);
+    },
+  };
+  const fromSettings = await createPiSource({ home: fx.base, env: {}, fs: spyFs }).scan();
+  assert.deepEqual([fromSettings.folder.path, fromSettings.folder.source, fromSettings.folder.records], [customDir, 'default', 1]);
+  assert.ok(!readFiles.some((file) => file.endsWith('auth.json')), 'auth.json is never read');
+
+  // PI_CODING_AGENT_SESSION_DIR wins over settings.json sessionDir.
+  const win = await createPiSource({ home: fx.base, env: { PI_CODING_AGENT_SESSION_DIR: directDir } }).scan();
+  assert.deepEqual([win.folder.path, win.folder.source, win.folder.records], [directDir, 'environment', 1]);
+});
+
 test('a turned-off folder counts nothing and is not read again when turned on', async (t) => {
   const fx = await fixture(t);
   await fs.writeFile(fx.file('a.jsonl'), jsonl(session('a'), message('m1')));
@@ -294,4 +324,30 @@ test('the scanner merges, caches, resets and drops Pi sessions', async (t) => {
   assert.equal(gone.records.toRecords().length, 0);
   await scanner.flush();
   assert.deepEqual(JSON.parse(await fs.readFile(piCache, 'utf8')).files, {});
+});
+
+test('Pi scans extra folders with source extra and honors disabled per folder', async (t) => {
+  const fx = await fixture(t);
+  const extraAgent = path.join(fx.base, 'backup-pi-agent');
+  await fs.mkdir(path.join(extraAgent, 'sessions'), { recursive: true });
+  await fs.writeFile(path.join(extraAgent, 'sessions', 'e1.jsonl'), jsonl(session('e1'), message('me1')));
+  const extraFlat = path.join(fx.base, 'backup-pi-flat');
+  await fs.mkdir(extraFlat, { recursive: true });
+  await fs.writeFile(path.join(extraFlat, 'e2.jsonl'), jsonl(session('e2'), message('me2')));
+  const missing = path.join(fx.base, 'missing-pi');
+
+  const scanner = createScanner({ env: {}, home: fx.base, threads: 0 });
+  scanner.setExtraRoots({ pi: [extraAgent, extraFlat, missing] });
+  const res = await scanner.scan();
+  assert.equal(res.records.toRecords().length, 2);
+  const extraFolders = res.folders.filter((f) => f.kind === 'pi' && f.source === 'extra');
+  assert.deepEqual(
+    extraFolders.map((f) => [f.path, f.state, f.records]),
+    [[extraAgent, 'ok', 1], [extraFlat, 'ok', 1], [missing, 'warning', 0]],
+  );
+
+  scanner.setExtraRoots({ pi: [extraAgent, extraFlat], disabled: [extraAgent] });
+  const off = await scanner.scan();
+  assert.equal(off.records.toRecords().length, 1);
+  assert.equal(off.folders.find((f) => f.path === extraAgent).state, 'off');
 });

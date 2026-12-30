@@ -1414,17 +1414,24 @@ button.session-crumb:focus-visible { outline: 2px solid var(--s1); outline-offse
 .setting-card { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--muted) 38%, var(--card)); }
 .setting-head { display: flex; align-items: flex-start; gap: 6px; }
 .setting-label { flex: 1 1 auto; min-width: 0; cursor: pointer; }
-.setting-title { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.setting-zh { font-size: 13px; font-weight: 650; line-height: 1.35; }
-.setting-en { display: inline-block; font-size: 10.5px; font-weight: 560; line-height: 1.35; color: var(--muted-fg); background: color-mix(in srgb, var(--muted) 68%, transparent); padding: 1px 6px; border-radius: 5px; }
+.setting-title { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; font-weight: 650; line-height: 1.35; color: var(--fg); }
 .setting-tip { display: inline-grid; place-items: center; flex: none; width: 17px; height: 17px; margin-top: 1px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--s1) 16%, transparent); color: var(--s1); font: inherit; font-size: 10px; font-weight: 700; line-height: 1; cursor: help; }
 .setting-tip:hover, .setting-tip:focus-visible { background: color-mix(in srgb, var(--s1) 30%, transparent); outline: none; }
-.setting-desc-zh { margin: 6px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--fg); }
-.setting-desc-en { display: block; margin: 4px 0 0; font-size: 10.5px; line-height: 1.45; color: var(--muted-fg); background: color-mix(in srgb, var(--muted) 68%, transparent); padding: 4px 7px; border-radius: 6px; }
+.setting-desc { margin: 5px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--muted-fg); }
 .setting-card textarea, .setting-card select { box-sizing: border-box; width: 100%; margin-top: 8px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--muted) 76%, var(--card)); color: var(--fg); font: inherit; font-size: 12px; padding: 7px 9px; }
 .setting-card textarea { min-height: 64px; resize: vertical; }
 .setting-card textarea:focus, .setting-card select:focus { background: var(--muted); }
 .setting-card textarea:focus-visible, .setting-card select:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+.agent-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; padding: 3px; border-radius: 9px; background: color-mix(in srgb, var(--muted) 72%, var(--card)); }
+.agent-tab { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 1 1 auto; min-height: 28px; padding: 3px 9px; border: 0; border-radius: 7px; background: transparent; color: var(--muted-fg); font: inherit; font-size: 11.5px; font-weight: 580; cursor: pointer; white-space: nowrap; transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease; }
+.agent-tab:hover:not(.active) { color: var(--fg); background: color-mix(in srgb, var(--card) 55%, transparent); }
+.agent-tab.active { background: var(--card); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.agent-tab:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
+.agent-tab-count { display: inline-grid; place-items: center; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: color-mix(in srgb, var(--s1) 18%, transparent); color: var(--s1); font-size: 10px; font-weight: 700; line-height: 1; }
+.agent-tab-count[hidden] { display: none; }
+.agent-folder-panel { margin-top: 8px; }
+.agent-folder-hint { margin: 0 0 6px; font-size: 11px; line-height: 1.4; }
+.setting-card--folders textarea { margin-top: 0; }
 #settings-dlg .settings-tip { z-index: 20; max-width: min(280px, calc(100vw - 24px)); font-size: 11.5px; line-height: 1.45; }
 .settings-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11.5px; color: var(--muted-fg); }
 #settings-dlg footer .small { margin-right: auto; }
@@ -1808,65 +1815,60 @@ button.session-crumb:focus-visible { outline: 2px solid var(--s1); outline-offse
       <button type="button" class="icon-btn" id="settings-close" aria-label="Close" data-i18n-aria-label="sync.close">✕</button>
     </header>
     <div id="settings-body" class="settings-body">
-      <section class="setting-card">
+      <section class="setting-card setting-card--folders">
         <div class="setting-head">
-          <label class="setting-label" for="setting-extraClaudeFolders">
-            <span class="setting-title"><span class="setting-zh">额外 Claude Code 文件夹</span><span class="setting-en" lang="en">Extra Claude Code folders</span></span>
-          </label>
-          <button type="button" class="setting-tip" data-tip-key="settings.tip.extraClaudeFolders" aria-label="额外 Claude Code 文件夹" data-i18n-aria-label="settings.tip.extraClaudeFolders">?</button>
+          <span class="setting-label" id="extra-folders-label">
+            <span class="setting-title" data-i18n="settings.field.extraFolders">Extra agent folders</span>
+          </span>
+          <button type="button" class="setting-tip" data-tip-key="settings.tip.extraFolders" aria-label="Extra agent folders" data-i18n-aria-label="settings.tip.extraFolders">?</button>
         </div>
-        <p class="setting-desc-zh" id="setting-extraClaudeFolders-zh">每行一个文件夹，会与 ~/.claude 一起读取。可填写包含 projects 目录的文件夹，或存放 Claude Code .jsonl 会话记录的文件夹。</p>
-        <p class="setting-desc-en" id="setting-extraClaudeFolders-en" lang="en">One folder per line, read along with ~/.claude. Use a folder that holds a projects directory, or a folder of Claude Code .jsonl transcripts.</p>
-        <textarea id="setting-extraClaudeFolders" rows="3" placeholder="~/backup/.claude" aria-describedby="setting-extraClaudeFolders-zh setting-extraClaudeFolders-en"></textarea>
-      </section>
-      <section class="setting-card">
-        <div class="setting-head">
-          <label class="setting-label" for="setting-extraCodexFolders">
-            <span class="setting-title"><span class="setting-zh">额外 Codex 文件夹</span><span class="setting-en" lang="en">Extra Codex folders</span></span>
-          </label>
-          <button type="button" class="setting-tip" data-tip-key="settings.tip.extraCodexFolders" aria-label="额外 Codex 文件夹" data-i18n-aria-label="settings.tip.extraCodexFolders">?</button>
+        <p class="setting-desc" id="setting-extraFolders-desc" data-i18n="settings.desc.extraFolders">Choose an agent and enter one extra folder or path per line. Switching tabs keeps your drafts until you save.</p>
+        <div class="agent-tabs" id="extra-agent-tabs" role="tablist" aria-labelledby="extra-folders-label">
+          <button type="button" class="agent-tab active" role="tab" aria-selected="true" data-extra-agent="claude"><span>Claude</span><span class="agent-tab-count" hidden></span></button>
+          <button type="button" class="agent-tab" role="tab" aria-selected="false" data-extra-agent="codex"><span>Codex</span><span class="agent-tab-count" hidden></span></button>
+          <button type="button" class="agent-tab" role="tab" aria-selected="false" data-extra-agent="opencode"><span>OpenCode</span><span class="agent-tab-count" hidden></span></button>
+          <button type="button" class="agent-tab" role="tab" aria-selected="false" data-extra-agent="antigravity"><span>Antigravity</span><span class="agent-tab-count" hidden></span></button>
+          <button type="button" class="agent-tab" role="tab" aria-selected="false" data-extra-agent="pi"><span>Pi</span><span class="agent-tab-count" hidden></span></button>
         </div>
-        <p class="setting-desc-zh" id="setting-extraCodexFolders-zh">每行一个文件夹，会与 ~/.codex 一起读取。可填写包含 sessions 目录的文件夹，或存放 Codex .jsonl 会话记录的文件夹。</p>
-        <p class="setting-desc-en" id="setting-extraCodexFolders-en" lang="en">One folder per line, read along with ~/.codex. Use a folder that holds a sessions directory, or a folder of Codex .jsonl transcripts.</p>
-        <textarea id="setting-extraCodexFolders" rows="3" placeholder="~/backup/.codex" aria-describedby="setting-extraCodexFolders-zh setting-extraCodexFolders-en"></textarea>
+        <div class="agent-folder-panel" role="tabpanel">
+          <p class="agent-folder-hint muted" id="extra-folder-hint"></p>
+          <textarea id="setting-extraFolders" rows="3" placeholder="~/backup/.claude" aria-labelledby="extra-folders-label" aria-describedby="extra-folder-hint setting-extraFolders-desc"></textarea>
+        </div>
       </section>
       <section class="setting-card">
         <div class="setting-head">
           <label class="setting-label" for="setting-sshHosts">
-            <span class="setting-title"><span class="setting-zh">SSH 主机</span><span class="setting-en" lang="en">SSH hosts</span></span>
+            <span class="setting-title" data-i18n="settings.field.sshHosts">SSH hosts</span>
           </label>
-          <button type="button" class="setting-tip" data-tip-key="settings.tip.sshHosts" aria-label="SSH 主机" data-i18n-aria-label="settings.tip.sshHosts">?</button>
+          <button type="button" class="setting-tip" data-tip-key="settings.tip.sshHosts" aria-label="SSH hosts" data-i18n-aria-label="settings.tip.sshHosts">?</button>
         </div>
-        <p class="setting-desc-zh" id="setting-sshHosts-zh">用于扫描远程智能体会话的 SSH 主机。每行一个主机：~/.ssh/config 中的别名，或 user@host。仅支持密钥或 ssh-agent 登录，不支持密码；远程系统需为 Linux 或 macOS。</p>
-        <p class="setting-desc-en" id="setting-sshHosts-en" lang="en">SSH hosts to scan for remote agent sessions. One host per line: a name from ~/.ssh/config, or user@host. Key or ssh-agent login only; passwords are not supported. The remote must be Linux or macOS.</p>
-        <textarea id="setting-sshHosts" rows="3" placeholder="user@example.com" aria-describedby="setting-sshHosts-zh setting-sshHosts-en"></textarea>
+        <p class="setting-desc" id="setting-sshHosts-desc" data-i18n="settings.desc.sshHosts">SSH hosts to scan for remote agent sessions. One host per line: a name from ~/.ssh/config, or user@host. Key or ssh-agent login only; passwords are not supported. The remote must be Linux or macOS.</p>
+        <textarea id="setting-sshHosts" rows="3" placeholder="user@example.com" aria-describedby="setting-sshHosts-desc"></textarea>
       </section>
       <section class="setting-card">
         <div class="setting-head">
           <label class="setting-label" for="setting-disabledFolders">
-            <span class="setting-title"><span class="setting-zh">已停用的记录文件夹</span><span class="setting-en" lang="en">Turned-off transcript folders</span></span>
+            <span class="setting-title" data-i18n="settings.field.disabledFolders">Turned-off transcript folders</span>
           </label>
-          <button type="button" class="setting-tip" data-tip-key="settings.tip.disabledFolders" aria-label="已停用的记录文件夹" data-i18n-aria-label="settings.tip.disabledFolders">?</button>
+          <button type="button" class="setting-tip" data-tip-key="settings.tip.disabledFolders" aria-label="Turned-off transcript folders" data-i18n-aria-label="settings.tip.disabledFolders">?</button>
         </div>
-        <p class="setting-desc-zh" id="setting-disabledFolders-zh">每行一个文件夹。这些文件夹的用量会被排除，直到将其从列表中移除。也可以点击面板数据来源中的文件夹来停用或重新启用。</p>
-        <p class="setting-desc-en" id="setting-disabledFolders-en" lang="en">One folder per line. Usage from these folders is left out until you take them off this list. Click a folder in the panel's source list to turn it off or on.</p>
-        <textarea id="setting-disabledFolders" rows="3" placeholder="~/.codex" aria-describedby="setting-disabledFolders-zh setting-disabledFolders-en"></textarea>
+        <p class="setting-desc" id="setting-disabledFolders-desc" data-i18n="settings.desc.disabledFolders">One folder per line. Usage from these folders is left out until you take them off this list. Click a folder in the panel's source list to turn it off or on.</p>
+        <textarea id="setting-disabledFolders" rows="3" placeholder="~/.codex" aria-describedby="setting-disabledFolders-desc"></textarea>
       </section>
       <section class="setting-card">
         <div class="setting-head">
           <label class="setting-label" for="setting-defaultRange">
-            <span class="setting-title"><span class="setting-zh">默认时间范围</span><span class="setting-en" lang="en">Default range</span></span>
+            <span class="setting-title" data-i18n="settings.field.defaultRange">Default range</span>
           </label>
-          <button type="button" class="setting-tip" data-tip-key="settings.tip.defaultRange" aria-label="默认时间范围" data-i18n-aria-label="settings.tip.defaultRange">?</button>
+          <button type="button" class="setting-tip" data-tip-key="settings.tip.defaultRange" aria-label="Default range" data-i18n-aria-label="settings.tip.defaultRange">?</button>
         </div>
-        <p class="setting-desc-zh" id="setting-defaultRange-zh">面板打开时使用的时间范围，清除自定义日期范围后也会回到该范围。</p>
-        <p class="setting-desc-en" id="setting-defaultRange-en" lang="en">The range the panel opens on, and goes back to when you clear a custom range.</p>
-        <select id="setting-defaultRange" aria-describedby="setting-defaultRange-zh setting-defaultRange-en">
-          <option value="1d">今天 · Today</option>
-          <option value="7d">7天 · 7d</option>
-          <option value="30d">30天 · 30d</option>
-          <option value="90d">90天 · 90d</option>
-          <option value="all">全部 · All</option>
+        <p class="setting-desc" id="setting-defaultRange-desc" data-i18n="settings.desc.defaultRange">The range the panel opens on, and goes back to when you clear a custom range.</p>
+        <select id="setting-defaultRange" aria-describedby="setting-defaultRange-desc">
+          <option value="1d" data-i18n="range.1d">Today</option>
+          <option value="7d" data-i18n="range.7d">7d</option>
+          <option value="30d" data-i18n="range.30d">30d</option>
+          <option value="90d" data-i18n="range.90d">90d</option>
+          <option value="all" data-i18n="range.all">All</option>
         </select>
       </section>
     </div>
@@ -2126,6 +2128,20 @@ const MESSAGES = {
     'settings.save': 'Save settings',
     'settings.loadFailed': 'Could not read plugin settings.',
     'settings.saveFailed': 'Could not save settings: {err}',
+    'settings.field.extraFolders': 'Extra agent folders',
+    'settings.desc.extraFolders': 'Choose an agent and enter one extra folder or path per line. Switching tabs keeps your drafts until you save.',
+    'settings.field.sshHosts': 'SSH hosts',
+    'settings.desc.sshHosts': 'SSH hosts to scan for remote agent sessions. One host per line: a name from ~/.ssh/config, or user@host. Key or ssh-agent login only; passwords are not supported. The remote must be Linux or macOS.',
+    'settings.field.disabledFolders': 'Turned-off transcript folders',
+    'settings.desc.disabledFolders': 'One folder per line. Usage from these folders is left out until you take them off this list. Click a folder in the panel\'s source list to turn it off or on.',
+    'settings.field.defaultRange': 'Default range',
+    'settings.desc.defaultRange': 'The range the panel opens on, and goes back to when you clear a custom range.',
+    'settings.tip.extraFolders': 'Switch between agents to add custom folders or database paths. Drafts across tabs are saved together.',
+    'settings.extraHint.claude': 'Read alongside ~/.claude — folders holding projects/ or Claude Code .jsonl transcripts.',
+    'settings.extraHint.codex': 'Read alongside ~/.codex — folders holding sessions/ or Codex .jsonl transcripts.',
+    'settings.extraHint.opencode': 'Read alongside ~/.local/share/opencode — folders holding opencode*.db or direct .db paths.',
+    'settings.extraHint.antigravity': 'Read alongside default and Orca-managed folders — conversation .db folders or agy-sessions roots.',
+    'settings.extraHint.pi': 'Read alongside ~/.pi/agent/sessions — folders holding sessions/ or Pi .jsonl transcripts.',
     'settings.tip.extraClaudeFolders': 'Read extra Claude Code transcript folders besides ~/.claude.',
     'settings.tip.extraCodexFolders': 'Read extra Codex transcript folders besides ~/.codex.',
     'settings.tip.sshHosts': 'Authorize remote SSH hosts for remote usage and session scanning.',
@@ -2341,10 +2357,10 @@ const MESSAGES = {
 
     'src.transcripts': 'Transcripts',
     'src.root': 'root',
-    'src.type.orca': 'Orca root',
-    'src.type.default': 'Default',
-    'src.type.environment': 'Env root',
-    'src.type.extra': 'Folder',
+    'src.type.orca': 'Orca-managed',
+    'src.type.default': 'Local',
+    'src.type.environment': 'Env var',
+    'src.type.extra': 'Custom',
     'src.noDb': 'no database',
     'src.noTranscripts': 'no transcripts',
     'src.noDbCap': 'No database',
@@ -2591,6 +2607,20 @@ const MESSAGES = {
     'settings.save': '保存设置',
     'settings.loadFailed': '无法读取插件设置。',
     'settings.saveFailed': '保存设置失败：{err}',
+    'settings.field.extraFolders': '额外记录目录',
+    'settings.desc.extraFolders': '先选择智能体，再每行填写一个额外目录或路径。切换标签不会丢失已输入的内容，点击“保存设置”后统一生效。',
+    'settings.field.sshHosts': 'SSH 主机',
+    'settings.desc.sshHosts': '用于扫描远程智能体会话的 SSH 主机。每行一个主机：~/.ssh/config 中的别名，或 user@host。仅支持密钥或 ssh-agent 登录，不支持密码；远程系统需为 Linux 或 macOS。',
+    'settings.field.disabledFolders': '已停用的记录文件夹',
+    'settings.desc.disabledFolders': '每行一个文件夹。这些文件夹的用量会被排除，直到将其从列表中移除。也可以点击面板数据来源中的文件夹来停用或重新启用。',
+    'settings.field.defaultRange': '默认时间范围',
+    'settings.desc.defaultRange': '面板打开时使用的时间范围，清除自定义日期范围后也会回到该范围。',
+    'settings.tip.extraFolders': '切换智能体即可分别填写自定义目录或数据库路径，各标签草稿会在点击保存时一并写入。',
+    'settings.extraHint.claude': '与 ~/.claude 一起读取：可填包含 projects 目录的文件夹，或存放 .jsonl 的目录。',
+    'settings.extraHint.codex': '与 ~/.codex 一起读取：可填包含 sessions 目录的文件夹，或存放 .jsonl 的目录。',
+    'settings.extraHint.opencode': '与 ~/.local/share/opencode 一起读取：可填包含 opencode*.db 的目录，或直接填写 .db 文件路径。',
+    'settings.extraHint.antigravity': '与默认目录及 Orca 托管目录一起读取：可填会话 .db 目录，或类似 agy-sessions 的根目录。',
+    'settings.extraHint.pi': '与 ~/.pi/agent/sessions 一起读取：可填包含 sessions 目录的文件夹，或存放 .jsonl 的目录。',
     'settings.tip.extraClaudeFolders': '除 ~/.claude 外，额外读取这些位置的 Claude Code 会话记录。',
     'settings.tip.extraCodexFolders': '除 ~/.codex 外，额外读取这些位置的 Codex 会话记录。',
     'settings.tip.sshHosts': '授权插件通过 SSH 扫描这些远程主机，以统计远程用量和会话。',
@@ -2806,10 +2836,10 @@ const MESSAGES = {
 
     'src.transcripts': '记录',
     'src.root': '根目录',
-    'src.type.orca': 'Orca 目录',
-    'src.type.default': '默认目录',
-    'src.type.environment': '环境变量目录',
-    'src.type.extra': '额外目录',
+    'src.type.orca': 'Orca 托管',
+    'src.type.default': '本地目录',
+    'src.type.environment': '环境变量',
+    'src.type.extra': '自定义目录',
     'src.noDb': '无数据库',
     'src.noTranscripts': '无记录',
     'src.noDbCap': '无数据库',
@@ -4583,8 +4613,28 @@ const EXTERNAL_URLS = new Set([
   'https://github.com/WangDF-X/orca-usage-meter',
   'https://github.com/WangDF-X/orca-usage-meter/issues/new',
 ])
-const SETTINGS_KEYS = ['extraClaudeFolders', 'extraCodexFolders', 'sshHosts', 'disabledFolders', 'defaultRange']
-const SETTING_DEFAULTS = { extraClaudeFolders: '', extraCodexFolders: '', sshHosts: '', disabledFolders: '', defaultRange: '7d' }
+const EXTRA_FOLDER_AGENTS = [
+  { id: 'claude', key: 'extraClaudeFolders', placeholder: '~/backup/.claude', hintKey: 'settings.extraHint.claude' },
+  { id: 'codex', key: 'extraCodexFolders', placeholder: '~/backup/.codex', hintKey: 'settings.extraHint.codex' },
+  { id: 'opencode', key: 'extraOpencodeFolders', placeholder: '~/backup/opencode', hintKey: 'settings.extraHint.opencode' },
+  { id: 'antigravity', key: 'extraAntigravityFolders', placeholder: '~/backup/agy-sessions', hintKey: 'settings.extraHint.antigravity' },
+  { id: 'pi', key: 'extraPiFolders', placeholder: '~/backup/.pi/agent/sessions', hintKey: 'settings.extraHint.pi' },
+]
+const EXTRA_FOLDER_KEYS = EXTRA_FOLDER_AGENTS.map((agent) => agent.key)
+const OTHER_SETTING_KEYS = ['sshHosts', 'disabledFolders', 'defaultRange']
+const SETTINGS_KEYS = [...EXTRA_FOLDER_KEYS, ...OTHER_SETTING_KEYS]
+const SETTING_DEFAULTS = {
+  extraClaudeFolders: '',
+  extraCodexFolders: '',
+  extraOpencodeFolders: '',
+  extraAntigravityFolders: '',
+  extraPiFolders: '',
+  sshHosts: '',
+  disabledFolders: '',
+  defaultRange: '7d',
+}
+let activeExtraAgent = 'claude'
+let extraFolderDrafts = {}
 const RADIO_GROUPS = ['dashboard-mode', 'ranges', 'project-ranges', 'scope', 'providers', 'hosts', 'trend-mode', 'bd-mode']
 const trendVisibility = { tokens: true, cost: true }
 
@@ -4811,7 +4861,7 @@ function sourceLabel(source) {
   const name = parts.at(-1) || t('src.root')
   const type = SOURCE_TYPE_KEYS.has(source.source) ? t(`src.type.${source.source}`) : t('src.type.extra')
   let id = name
-  if (source.source === 'orca') id = (name === 'home' ? parts.at(-2) || name : name).slice(0, 8)
+  if (source.source === 'orca') id = name === 'home' ? (parts.at(-2) || name).slice(0, 8) : name
   else if (name === 'home' || name === 'claude' || name === 'codex' || source.provider === 'pi') id = parts.slice(-2).join('/')
   return `${provider} · ${type} · ${id}`
 }
@@ -5945,6 +5995,53 @@ function bindPricesAndNotes() {
 let settingsSnapshot = null
 let settingsReadId = 0
 
+const countSettingLines = (text) => String(text ?? '').split(/\r?\n/).filter((line) => line.trim() !== '').length
+const extraAgentMeta = (id) => EXTRA_FOLDER_AGENTS.find((agent) => agent.id === id) ?? EXTRA_FOLDER_AGENTS[0]
+
+function renderExtraBadges() {
+  const tabs = $('extra-agent-tabs')
+  if (!tabs) return
+  for (const btn of tabs.querySelectorAll?.('[data-extra-agent]') ?? []) {
+    const id = btn.dataset?.extraAgent
+    const agent = extraAgentMeta(id)
+    const badge = btn.querySelector?.('.agent-tab-count')
+    if (!badge) continue
+    const count = countSettingLines(extraFolderDrafts[agent.key])
+    badge.textContent = count > 0 ? String(count) : ''
+    badge.hidden = count === 0
+  }
+}
+
+function renderExtraFolders() {
+  const tabs = $('extra-agent-tabs')
+  const field = $('setting-extraFolders')
+  const hint = $('extra-folder-hint')
+  const active = extraAgentMeta(activeExtraAgent)
+  activeExtraAgent = active.id
+  if (tabs) {
+    for (const btn of tabs.querySelectorAll?.('[data-extra-agent]') ?? []) {
+      const id = btn.dataset?.extraAgent
+      const selected = id === active.id
+      btn.classList?.toggle('active', selected)
+      btn.setAttribute?.('aria-selected', String(selected))
+    }
+  }
+  renderExtraBadges()
+  if (hint) hint.textContent = t(active.hintKey)
+  if (field) {
+    field.value = extraFolderDrafts[active.key] ?? ''
+    field.placeholder = active.placeholder
+  }
+}
+
+function selectExtraAgent(id, focusTab = false) {
+  const field = $('setting-extraFolders')
+  if (field) extraFolderDrafts[extraAgentMeta(activeExtraAgent).key] = field.value
+  activeExtraAgent = extraAgentMeta(id).id
+  renderExtraFolders()
+  if (focusTab) $('extra-agent-tabs')?.querySelector?.(`[data-extra-agent="${activeExtraAgent}"]`)?.focus?.()
+}
+
 async function openSettings() {
   const dlg = $('settings-dlg')
   const status = $('settings-status')
@@ -5970,7 +6067,11 @@ async function openSettings() {
     if (read !== settingsReadId) return
     if (!['1d', '7d', '30d', '90d', 'all'].includes(values.defaultRange)) values.defaultRange = SETTING_DEFAULTS.defaultRange
     settingsSnapshot = values
-    for (const key of SETTINGS_KEYS) {
+    extraFolderDrafts = Object.fromEntries(EXTRA_FOLDER_KEYS.map((key) => [key, values[key]]))
+    const firstWithValue = EXTRA_FOLDER_AGENTS.find((agent) => countSettingLines(values[agent.key]) > 0)
+    activeExtraAgent = firstWithValue ? firstWithValue.id : 'claude'
+    renderExtraFolders()
+    for (const key of OTHER_SETTING_KEYS) {
       const field = $('setting-' + key)
       if (field) field.value = values[key]
     }
@@ -5985,8 +6086,11 @@ async function saveSettings() {
   if (!settingsSnapshot) return
   const status = $('settings-status')
   const save = $('settings-save')
+  const extraField = $('setting-extraFolders')
+  if (extraField) extraFolderDrafts[extraAgentMeta(activeExtraAgent).key] = extraField.value
   const values = {}
-  for (const key of SETTINGS_KEYS) values[key] = $('setting-' + key)?.value ?? SETTING_DEFAULTS[key]
+  for (const key of EXTRA_FOLDER_KEYS) values[key] = extraFolderDrafts[key] ?? SETTING_DEFAULTS[key]
+  for (const key of OTHER_SETTING_KEYS) values[key] = $('setting-' + key)?.value ?? SETTING_DEFAULTS[key]
   if (!host?.settings?.set) {
     status.textContent = t('settings.saveFailed', { err: 'settings unavailable' })
     return
@@ -6019,6 +6123,26 @@ function bindSettings() {
   $('settings-cancel').addEventListener('click', close)
   $('settings-save').addEventListener('click', saveSettings)
   $('settings-body').addEventListener('scroll', () => { $('settings-tip').hidden = true })
+  const tabs = $('extra-agent-tabs')
+  tabs?.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('[data-extra-agent]')
+    if (btn) selectExtraAgent(btn.dataset.extraAgent)
+  })
+  tabs?.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+    const idx = EXTRA_FOLDER_AGENTS.findIndex((agent) => agent.id === activeExtraAgent)
+    const next = e.key === 'Home'
+      ? 0
+      : e.key === 'End'
+        ? EXTRA_FOLDER_AGENTS.length - 1
+        : (idx + (e.key === 'ArrowRight' ? 1 : -1) + EXTRA_FOLDER_AGENTS.length) % EXTRA_FOLDER_AGENTS.length
+    e.preventDefault()
+    selectExtraAgent(EXTRA_FOLDER_AGENTS[next].id, true)
+  })
+  $('setting-extraFolders')?.addEventListener('input', (e) => {
+    extraFolderDrafts[extraAgentMeta(activeExtraAgent).key] = e.target?.value ?? ''
+    renderExtraBadges()
+  })
 }
 
 function onChanged(change) {
@@ -6347,6 +6471,7 @@ function bindControls() {
       renderNote()
     }
     if (state.sync && $('sync-dlg')?.open) $('sync-body').innerHTML = syncBody(state.sync)
+    if ($('settings-dlg')?.open) renderExtraFolders()
   })
   $('sources').addEventListener('click', (e) => toggleSource(e.target.closest?.('button[data-source-path]')))
   host?.plugin?.on?.('usage.focus', onFocusChanged)
@@ -6379,7 +6504,7 @@ function refreshAfterSettingChange() {
 
 function onSettingChanged(change) {
   if (change?.key === 'defaultRange') return readDefaultRange()
-  if (!['extraClaudeFolders', 'extraCodexFolders', 'sshHosts', 'disabledFolders'].includes(change?.key)) return
+  if (![...EXTRA_FOLDER_KEYS, 'sshHosts', 'disabledFolders'].includes(change?.key)) return
   refreshAfterSettingChange()
 }
 

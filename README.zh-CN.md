@@ -191,7 +191,7 @@ Usage Meter 会读取：
 
 - **Claude Code** 和 **Codex** 的会话记录；
 - 本机和 SSH 主机上的 **OpenCode**、**Antigravity CLI** 数据库；
-- 本机的 **Pi** 会话记录，读取 `~/.pi/agent/sessions` 或 `PI_CODING_AGENT_DIR`（仅用于全局和项目用量）；
+- 本机和 SSH 主机上的 **Pi** 会话记录，支持 `~/.pi/agent/sessions`、`PI_CODING_AGENT_DIR`、`PI_CODING_AGENT_SESSION_DIR` 及 `settings.json` 中的 `sessionDir`；
 - **Linux / macOS SSH 主机**：在 **Settings → Plugins → Usage Meter** 的 **SSH hosts** 中显式添加，填写 `~/.ssh/config` 别名或 `user@host`；
 - 在相同位置添加的本地会话记录额外目录。
 

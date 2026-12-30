@@ -1407,17 +1407,24 @@ button.session-crumb:focus-visible { outline: 2px solid var(--s1); outline-offse
 .setting-card { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--muted) 38%, var(--card)); }
 .setting-head { display: flex; align-items: flex-start; gap: 6px; }
 .setting-label { flex: 1 1 auto; min-width: 0; cursor: pointer; }
-.setting-title { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.setting-zh { font-size: 13px; font-weight: 650; line-height: 1.35; }
-.setting-en { display: inline-block; font-size: 10.5px; font-weight: 560; line-height: 1.35; color: var(--muted-fg); background: color-mix(in srgb, var(--muted) 68%, transparent); padding: 1px 6px; border-radius: 5px; }
+.setting-title { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; font-weight: 650; line-height: 1.35; color: var(--fg); }
 .setting-tip { display: inline-grid; place-items: center; flex: none; width: 17px; height: 17px; margin-top: 1px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--s1) 16%, transparent); color: var(--s1); font: inherit; font-size: 10px; font-weight: 700; line-height: 1; cursor: help; }
 .setting-tip:hover, .setting-tip:focus-visible { background: color-mix(in srgb, var(--s1) 30%, transparent); outline: none; }
-.setting-desc-zh { margin: 6px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--fg); }
-.setting-desc-en { display: block; margin: 4px 0 0; font-size: 10.5px; line-height: 1.45; color: var(--muted-fg); background: color-mix(in srgb, var(--muted) 68%, transparent); padding: 4px 7px; border-radius: 6px; }
+.setting-desc { margin: 5px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--muted-fg); }
 .setting-card textarea, .setting-card select { box-sizing: border-box; width: 100%; margin-top: 8px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--muted) 76%, var(--card)); color: var(--fg); font: inherit; font-size: 12px; padding: 7px 9px; }
 .setting-card textarea { min-height: 64px; resize: vertical; }
 .setting-card textarea:focus, .setting-card select:focus { background: var(--muted); }
 .setting-card textarea:focus-visible, .setting-card select:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+.agent-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; padding: 3px; border-radius: 9px; background: color-mix(in srgb, var(--muted) 72%, var(--card)); }
+.agent-tab { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 1 1 auto; min-height: 28px; padding: 3px 9px; border: 0; border-radius: 7px; background: transparent; color: var(--muted-fg); font: inherit; font-size: 11.5px; font-weight: 580; cursor: pointer; white-space: nowrap; transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease; }
+.agent-tab:hover:not(.active) { color: var(--fg); background: color-mix(in srgb, var(--card) 55%, transparent); }
+.agent-tab.active { background: var(--card); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.agent-tab:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
+.agent-tab-count { display: inline-grid; place-items: center; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px; background: color-mix(in srgb, var(--s1) 18%, transparent); color: var(--s1); font-size: 10px; font-weight: 700; line-height: 1; }
+.agent-tab-count[hidden] { display: none; }
+.agent-folder-panel { margin-top: 8px; }
+.agent-folder-hint { margin: 0 0 6px; font-size: 11px; line-height: 1.4; }
+.setting-card--folders textarea { margin-top: 0; }
 #settings-dlg .settings-tip { z-index: 20; max-width: min(280px, calc(100vw - 24px)); font-size: 11.5px; line-height: 1.45; }
 .settings-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11.5px; color: var(--muted-fg); }
 #settings-dlg footer .small { margin-right: auto; }

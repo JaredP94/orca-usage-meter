@@ -644,6 +644,9 @@ export function startWorker(orca, scanner, {
     return {
       claude: folderList(settings?.extraClaudeFolders, 'Extra Claude Code folder'),
       codex: folderList(settings?.extraCodexFolders, 'Extra Codex folder'),
+      opencode: folderList(settings?.extraOpencodeFolders, 'Extra OpenCode folder'),
+      antigravity: folderList(settings?.extraAntigravityFolders, 'Extra Antigravity folder'),
+      pi: folderList(settings?.extraPiFolders, 'Extra Pi folder'),
       hosts: sshEntries(settingLines(settings?.sshHosts)),
       disabled: [...new Set(settingLines(settings?.disabledFolders).map((line) => expandHome(line, { platform, home })))],
     };
@@ -776,7 +779,14 @@ export function startWorker(orca, scanner, {
   // waits for SSH.
   async function gather({ force, detach, forceLocal = force }) {
     const config = await readConfig();
-    scanner.setExtraRoots({ claude: config.claude, codex: config.codex, disabled: config.disabled });
+    scanner.setExtraRoots({
+      claude: config.claude,
+      codex: config.codex,
+      opencode: config.opencode,
+      antigravity: config.antigravity,
+      pi: config.pi,
+      disabled: config.disabled,
+    });
     reconcile(config.hosts);
     const hosts = [...sources];
     const runs = hosts.map(([host, entry]) => startSsh(host, entry, { force, detached: detach }));

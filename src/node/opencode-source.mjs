@@ -29,97 +29,153 @@ export function createOpencodeSource({
   // `{ sources, folder, files, errors, changed }`. `force` (Refresh) also drops deleted messages.
   // `disabled` is the turned-off list from settings; a turned-off folder keeps its tables in memory, so
   // turning it on again queries nothing that did not change.
-  async function scan({ force = false, disabled = [] } = {}) {
-    const out = { sources: [], folder: null, files: 0, errors: 0, changed: false };
+  async function scan({ force = false, disabled = [], extra = [] } = {}) {
+    const out = { sources: [], folder: null, folders: [], files: 0, errors: 0, changed: false };
     let found;
     try {
       found = await findOpencodeDbs({ fs, platform, env, home });
     } catch (error) {
       out.errors++;
-      out.folder = folder({ path: 'opencode', state: 'warning', message: `Cannot list OpenCode data (${error?.code ?? 'error'})` });
-      return out;
+      found = { dir: 'opencode', dbs: [], missing: true, listError: error };
     }
-    if (found.missing) {
-      out.folder = folder({ path: found.dir, state: 'empty' });
-      return out;
-    }
-    // Loaded once a data folder exists, so a machine without OpenCode never opens the cache file.
-    if (!loaded) {
-      loaded = true;
-      await loadCache();
-    }
-    if (isTurnedOff(found.dir, disabled, platform)) {
-      out.folder = folder({ path: found.dir, state: 'off' });
-      return out;
-    }
+    const extraList = Array.isArray(extra) ? extra.filter((entry) => typeof entry === 'string' && entry) : [];
     const seen = new Set();
-    let records = 0;
-    let latest = -Infinity;
-    let state = found.dbs.length === 0 ? 'empty' : 'ok';
-    let message = null;
-    const warn = (text) => {
-      state = 'warning';
-      message ??= text;
-    };
-    for (const db of found.dbs) {
-      seen.add(db.path);
-      let key;
-      try {
-        key = await opencodeKey({ fs, path: db.path });
-      } catch {
-        out.errors++;
-        warn('Some OpenCode data could not be read');
-        continue;
-      }
-      if (key === null) {
-        if (dbs.delete(db.path)) out.changed = dirty = true;
-        warn('OpenCode database not found');
-        continue;
-      }
-      let entry = dbs.get(db.path);
-      if (!entry || entry.key !== key || force) {
-        const before = entry?.table;
-        const version = before?.version;
-        const result = await readOpencodeDb({ fs, path: db.path, key, names, prior: entry ?? null, checkDeleted: force });
-        if (result.status === 'ok') {
-          if (result.table !== before || result.table.version !== version) {
-            out.changed = true;
-            entry = { key, table: result.table, rows: result.rows, cursor: result.cursor, size: result.size, latest: maxMs(result.table) };
-          } else {
-            entry = { ...entry, key, cursor: result.cursor, size: result.size };
-          }
-          dbs.set(db.path, entry);
-          dirty = true;
-        } else if (result.status === 'missing') {
-          if (dbs.delete(db.path)) out.changed = dirty = true;
-          continue;
-        } else if (result.status === 'unsupported') {
-          warn(result.error);
-        } else {
+
+    const scanDbList = async (dbPaths, { warn }) => {
+      let records = 0;
+      let latest = -Infinity;
+      let files = 0;
+      for (const dbPath of dbPaths) {
+        if (seen.has(dbPath)) continue;
+        seen.add(dbPath);
+        let key;
+        try {
+          key = await opencodeKey({ fs, path: dbPath });
+        } catch {
           out.errors++;
           warn('Some OpenCode data could not be read');
+          continue;
         }
+        if (key === null) {
+          if (dbs.delete(dbPath)) out.changed = dirty = true;
+          warn('OpenCode database not found');
+          continue;
+        }
+        let entry = dbs.get(dbPath);
+        if (!entry || entry.key !== key || force) {
+          const before = entry?.table;
+          const version = before?.version;
+          const result = await readOpencodeDb({ fs, path: dbPath, key, names, prior: entry ?? null, checkDeleted: force });
+          if (result.status === 'ok') {
+            if (result.table !== before || result.table.version !== version) {
+              out.changed = true;
+              entry = { key, table: result.table, rows: result.rows, cursor: result.cursor, size: result.size, latest: maxMs(result.table) };
+            } else {
+              entry = { ...entry, key, cursor: result.cursor, size: result.size };
+            }
+            dbs.set(dbPath, entry);
+            dirty = true;
+          } else if (result.status === 'missing') {
+            if (dbs.delete(dbPath)) out.changed = dirty = true;
+            continue;
+          } else if (result.status === 'unsupported') {
+            warn(result.error);
+          } else {
+            out.errors++;
+            warn('Some OpenCode data could not be read');
+          }
+        }
+        // On a transient read failure the last good table stays, so usage never flickers out of the totals.
+        if (!entry) continue;
+        out.sources.push({ id: dbPath, table: entry.table });
+        files++;
+        out.files++;
+        records += entry.table.length;
+        if (entry.latest > latest) latest = entry.latest;
       }
-      // On a transient read failure the last good table stays, so usage never flickers out of the totals.
-      if (!entry) continue;
-      out.sources.push({ id: db.path, table: entry.table });
-      out.files++;
-      records += entry.table.length;
-      if (entry.latest > latest) latest = entry.latest;
+      return { files, records, latest };
+    };
+
+    if (!found.missing || extraList.length > 0) {
+      if (!loaded) {
+        loaded = true;
+        await loadCache();
+      }
     }
+
+    if (found.listError) {
+      out.folder = folder({ path: found.dir, state: 'warning', message: `Cannot list OpenCode data (${found.listError?.code ?? 'error'})` });
+    } else if (found.missing) {
+      out.folder = folder({ path: found.dir, state: 'empty' });
+    } else if (isTurnedOff(found.dir, disabled, platform)) {
+      out.folder = folder({ path: found.dir, state: 'off' });
+    } else {
+      let state = found.dbs.length === 0 ? 'empty' : 'ok';
+      let message = null;
+      const warn = (text) => {
+        state = 'warning';
+        message ??= text;
+      };
+      const counts = await scanDbList(found.dbs.map((db) => db.path), { warn });
+      out.folder = folder({
+        path: found.dir,
+        state,
+        files: counts.files,
+        records: counts.records,
+        latestRecordAt: counts.latest > -Infinity ? new Date(counts.latest).toISOString() : null,
+        message,
+      });
+    }
+    out.folders.push(out.folder);
+
+    for (const extraPath of extraList) {
+      if (isTurnedOff(extraPath, disabled, platform)) {
+        out.folders.push(folder({ path: extraPath, source: 'extra', state: 'off' }));
+        continue;
+      }
+      let extraDbs = [];
+      let state = 'ok';
+      let message = null;
+      const warn = (text) => {
+        state = 'warning';
+        message ??= text;
+      };
+      try {
+        const st = await fs.stat(extraPath);
+        if (st.isDirectory()) {
+          const entries = await fs.readdir(extraPath, { withFileTypes: true });
+          const namesFound = entries
+            .filter((entry) => (entry.isFile() || entry.isSymbolicLink()) && /^opencode.*\.db$/i.test(entry.name))
+            .map((entry) => entry.name)
+            .sort((a, b) => (a === 'opencode.db' ? -1 : b === 'opencode.db' ? 1 : a.localeCompare(b)));
+          extraDbs = namesFound.map((name) => p.join(extraPath, name));
+        } else if (st.isFile() && /\.db$/i.test(extraPath)) {
+          extraDbs = [extraPath];
+        } else {
+          warn('Not a folder or .db file');
+        }
+      } catch (error) {
+        out.errors++;
+        warn(error?.code === 'ENOENT' || error?.code === 'ENOTDIR' ? 'Folder not found' : `Cannot open folder (${error?.code ?? 'error'})`);
+      }
+      if (!extraDbs.length && state === 'ok') state = 'empty';
+      const counts = extraDbs.length ? await scanDbList(extraDbs, { warn }) : { files: 0, records: 0, latest: -Infinity };
+      out.folders.push(folder({
+        path: extraPath,
+        source: 'extra',
+        state,
+        files: counts.files,
+        records: counts.records,
+        latestRecordAt: counts.latest > -Infinity ? new Date(counts.latest).toISOString() : null,
+        message,
+      }));
+    }
+
     for (const path of [...dbs.keys()]) {
       if (seen.has(path)) continue;
       dbs.delete(path);
       out.changed = dirty = true;
     }
-    out.folder = folder({
-      path: found.dir,
-      state,
-      files: out.files,
-      records,
-      latestRecordAt: latest > -Infinity ? new Date(latest).toISOString() : null,
-      message,
-    });
     return out;
   }
 
@@ -173,8 +229,8 @@ export function createOpencodeSource({
   }
 }
 
-function folder({ path, state, files = 0, records = 0, latestRecordAt = null, message = null }) {
-  return { path, kind: 'opencode', source: 'default', state, files, records, latestRecordAt, ...(message ? { message } : {}) };
+function folder({ path, source = 'default', state, files = 0, records = 0, latestRecordAt = null, message = null }) {
+  return { path, kind: 'opencode', source, state, files, records, latestRecordAt, ...(message ? { message } : {}) };
 }
 
 function maxMs(table) {

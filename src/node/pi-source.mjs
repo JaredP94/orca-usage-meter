@@ -23,44 +23,160 @@ export function createPiSource({
   cacheFile = null,
 } = {}) {
   const p = pathFor(platform);
+  const homePath = homeDir({ platform, env, home });
+  const envSessionDir = nonEmpty(env.PI_CODING_AGENT_SESSION_DIR);
   const envDir = nonEmpty(env.PI_CODING_AGENT_DIR);
-  const source = envDir ? 'environment' : 'default';
-  const agentDir = envDir ?? p.join(homeDir({ platform, env, home }), '.pi', 'agent');
-  const dir = p.join(agentDir, 'sessions');
+  const source = envSessionDir || envDir ? 'environment' : 'default';
+  const agentDir = envDir ?? p.join(homePath, '.pi', 'agent');
+  const defaultDir = envSessionDir ?? p.join(agentDir, 'sessions');
+  let activeDir = defaultDir;
   let entries = new Map(); // path -> { key, offset, ctx, fileId, parser, state }
   let loaded = false;
   let dirty = false;
 
   return { scan, flush, reset };
 
-  async function scan({ disabled = [] } = {}) {
-    const out = { sources: [], folder: null, files: 0, errors: 0, changed: false };
-    if (isTurnedOff(dir, disabled, platform)) {
-      try {
-        const rootStat = await fs.stat(dir);
-        if (!rootStat.isDirectory()) return out;
-      } catch (error) {
-        if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return out;
-      }
-      out.folder = status('off');
-      return out;
+  async function resolveDir() {
+    if (envSessionDir) return { dir: envSessionDir, missing: false };
+    let list;
+    try {
+      list = await fs.readdir(agentDir, { withFileTypes: true });
+    } catch (error) {
+      if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return { dir: defaultDir, missing: true };
+      return { dir: activeDir, error };
     }
+    if (!list.some((entry) => entry.name === 'settings.json' && (entry.isFile() || entry.isSymbolicLink()))) {
+      return { dir: defaultDir, missing: false };
+    }
+    try {
+      const raw = JSON.parse(await fs.readFile(p.join(agentDir, 'settings.json'), 'utf8'));
+      const custom = nonEmpty(raw?.sessionDir);
+      if (custom) return { dir: expandSessionDir(custom, agentDir, homePath, p), missing: false };
+    } catch {}
+    return { dir: defaultDir, missing: false };
+  }
+
+  async function scan({ disabled = [], extra = [] } = {}) {
+    const out = { sources: [], folder: null, folders: [], files: 0, errors: 0, changed: false };
+    const extraList = Array.isArray(extra) ? extra.filter((entry) => typeof entry === 'string' && entry) : [];
     const walked = new Set();
-    const failedDirs = []; // their files keep what was read before
-    if (!(await walk(dir, walked, failedDirs))) {
+    const failedDirs = [];
+    const disabledDirs = [];
+    const rootResults = [];
+    let defaultActive = false;
+    let defaultMissing = false;
+
+    const dirTurnedOff = async (target) => {
+      try {
+        const rootStat = await fs.stat(target);
+        return rootStat.isDirectory() ? 'off' : 'missing';
+      } catch (error) {
+        return error?.code === 'ENOENT' || error?.code === 'ENOTDIR' ? 'missing' : 'off';
+      }
+    };
+
+    let dir = activeDir;
+    if (isTurnedOff(dir, disabled, platform)) {
+      const state = await dirTurnedOff(dir);
+      if (state === 'off') {
+        disabledDirs.push(dir);
+        out.folder = status('off', undefined, dir);
+        out.folders.push(out.folder);
+      } else {
+        defaultMissing = true;
+      }
+    } else {
+      if (!envSessionDir) {
+        const resolved = await resolveDir();
+        if (resolved.missing) {
+          activeDir = defaultDir;
+          defaultMissing = true;
+        } else if (resolved.error) {
+          out.errors++;
+          defaultActive = true;
+          rootResults.push({ path: dir, source, files: new Set(), failed: [], error: true, missing: false });
+        } else {
+          dir = resolved.dir;
+          activeDir = dir;
+          if (isTurnedOff(dir, disabled, platform)) {
+            const state = await dirTurnedOff(dir);
+            if (state === 'off') {
+              disabledDirs.push(dir);
+              out.folder = status('off', undefined, dir);
+              out.folders.push(out.folder);
+            } else {
+              defaultMissing = true;
+            }
+          } else {
+            defaultActive = true;
+          }
+        }
+      } else {
+        defaultActive = true;
+      }
+    }
+
+    if (defaultActive && !rootResults.length) {
+      const localFound = new Set();
+      const localFailed = [];
+      const exists = await walk(dir, localFound, localFailed);
+      if (!exists) {
+        defaultMissing = true;
+      } else {
+        for (const filePath of localFound) walked.add(filePath);
+        for (const failed of localFailed) failedDirs.push(failed);
+        rootResults.push({ path: dir, source, files: localFound, failed: localFailed, error: localFailed.length > 0, missing: false });
+      }
+    }
+
+    for (const extraDir of extraList) {
+      if (isTurnedOff(extraDir, disabled, platform)) {
+        disabledDirs.push(extraDir);
+        rootResults.push({ fixedStatus: status('off', undefined, extraDir, 'extra') });
+        continue;
+      }
+      const extraFound = new Set();
+      const extraFailed = [];
+      try {
+        const st = await fs.stat(extraDir);
+        if (!st.isDirectory()) {
+          out.errors++;
+          rootResults.push({ fixedStatus: status('warning', { message: 'Not a folder' }, extraDir, 'extra') });
+          continue;
+        }
+        const sessionsSub = p.join(extraDir, 'sessions');
+        let walkRoot = extraDir;
+        try {
+          if ((await fs.stat(sessionsSub)).isDirectory()) walkRoot = sessionsSub;
+        } catch {}
+        await walk(walkRoot, extraFound, extraFailed);
+        for (const filePath of extraFound) walked.add(filePath);
+        for (const failed of extraFailed) failedDirs.push(failed);
+        rootResults.push({ path: extraDir, source: 'extra', files: extraFound, failed: extraFailed, error: extraFailed.length > 0, missing: false });
+      } catch (error) {
+        out.errors++;
+        const msg = error?.code === 'ENOENT' || error?.code === 'ENOTDIR' ? 'Folder not found' : `Cannot open folder (${error?.code ?? 'error'})`;
+        rootResults.push({ fixedStatus: status('warning', { message: msg }, extraDir, 'extra') });
+      }
+    }
+
+    if (defaultMissing && !rootResults.length && !out.folders.length) {
       if (entries.size > 0) {
         entries.clear();
         out.changed = dirty = true;
       }
       return out;
     }
-    if (!loaded) {
+
+    const hasActiveExtra = rootResults.some((r) => !r.fixedStatus || r.fixedStatus.state !== 'off');
+    if (!loaded && hasActiveExtra) {
       loaded = true;
       await loadCache();
     }
+    const isDisabledPath = (filePath) => underAny(disabledDirs, filePath, p.sep);
     const found = [...walked].sort();
     for (const filePath of [...entries.keys()]) {
-      if (walked.has(filePath) || underAny(failedDirs, filePath, p.sep)) continue;
+      if (walked.has(filePath) || underAny(failedDirs, filePath, p.sep) || isDisabledPath(filePath)) continue;
       entries.delete(filePath);
       out.changed = dirty = true;
     }
@@ -124,31 +240,60 @@ export function createPiSource({
       }
     });
 
-    const seenKeys = new Set();
-    let records = 0;
-    let latestAt = -Infinity;
+    const tablesByPath = new Map();
     for (const [filePath, entry] of entries) {
+      if (isDisabledPath(filePath) && !walked.has(filePath)) continue;
       if (!ensureParser(entry)) continue;
       const table = entry.parser.table();
       out.sources.push({ id: filePath, table });
-      for (let i = 0; i < table.length; i++) {
-        const key = table.keys[i];
-        if (key !== undefined) {
-          if (seenKeys.has(key)) continue;
-          seenKeys.add(key);
-        }
-        records++;
-        if (table.ms[i] > latestAt) latestAt = table.ms[i];
-      }
+      tablesByPath.set(filePath, table);
     }
     out.files = out.sources.length;
-    const message = out.errors ? 'Some Pi session files could not be read' : null;
-    out.folder = status(message ? 'warning' : records ? 'ok' : 'empty', {
-      files: out.files,
-      records,
-      latestRecordAt: latestAt > -Infinity ? new Date(latestAt).toISOString() : null,
-      ...(message ? { message } : {}),
-    });
+
+    const countTables = (paths) => {
+      const seenKeys = new Set();
+      let records = 0;
+      let latestAt = -Infinity;
+      for (const filePath of paths) {
+        const table = tablesByPath.get(filePath);
+        if (!table) continue;
+        for (let i = 0; i < table.length; i++) {
+          const key = table.keys[i];
+          if (key !== undefined) {
+            if (seenKeys.has(key)) continue;
+            seenKeys.add(key);
+          }
+          records++;
+          if (table.ms[i] > latestAt) latestAt = table.ms[i];
+        }
+      }
+      return { records, latestAt };
+    };
+
+    for (const root of rootResults) {
+      if (root.fixedStatus) {
+        out.folders.push(root.fixedStatus);
+        continue;
+      }
+      const activePaths = new Set(root.files);
+      if (root.failed.length) {
+        for (const filePath of tablesByPath.keys()) {
+          if (underAny(root.failed, filePath, p.sep)) activePaths.add(filePath);
+        }
+      }
+      const { records, latestAt } = root.error && !root.files.size && !root.failed.length
+        ? countTables(tablesByPath.keys())
+        : countTables(activePaths);
+      const message = root.error || out.errors && root.source !== 'extra' && !extraList.length ? 'Some Pi session files could not be read' : null;
+      const entryStatus = status(message ? 'warning' : records ? 'ok' : 'empty', {
+        files: activePaths.size,
+        records,
+        latestRecordAt: latestAt > -Infinity ? new Date(latestAt).toISOString() : null,
+        ...(message ? { message } : {}),
+      }, root.path, root.source);
+      if (root.source !== 'extra') out.folder = entryStatus;
+      out.folders.push(entryStatus);
+    }
     return out;
   }
 
@@ -228,9 +373,15 @@ export function createPiSource({
     return true;
   }
 
-  function status(state, fields) {
-    return { path: dir, kind: 'pi', source, state, files: 0, records: 0, latestRecordAt: null, ...fields };
+  function status(state, fields, folderPath = activeDir, folderSource = source) {
+    return { path: folderPath, kind: 'pi', source: folderSource, state, files: 0, records: 0, latestRecordAt: null, ...fields };
   }
+}
+
+function expandSessionDir(raw, agentDir, homePath, p) {
+  if (/^~[\\/]/.test(raw)) return p.join(homePath, raw.slice(2));
+  if (raw === '~') return homePath;
+  return p.isAbsolute(raw) ? raw : p.resolve(agentDir, raw);
 }
 
 function isCacheEntry(entry) {

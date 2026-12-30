@@ -89,11 +89,14 @@ export function createScanner({
   function setExtraRoots(next) {
     const claude = listOfStrings(next?.claude);
     const codex = listOfStrings(next?.codex);
+    const opencode = listOfStrings(next?.opencode);
+    const antigravity = listOfStrings(next?.antigravity);
+    const pi = listOfStrings(next?.pi);
     const disabled = listOfStrings(next?.disabled);
-    const key = JSON.stringify([claude, codex, disabled]);
+    const key = JSON.stringify([claude, codex, opencode, antigravity, pi, disabled]);
     if (key === extraKey) return;
     extraKey = key;
-    extra = { claude, codex, disabled };
+    extra = { claude, codex, opencode, antigravity, pi, disabled };
     rootsGen++;
     last = null;
   }
@@ -162,9 +165,9 @@ export function createScanner({
       refreshFile(run, file, stats.get(file.path)).catch((error) => countFileError(run, file.path, error)),
     );
     const [opencodeRun, antigravityRun, piRun] = await Promise.all([
-      opencode.scan({ force, disabled: folderSpecs.disabled }),
-      antigravity.scan({ disabled: folderSpecs.disabled }),
-      pi.scan({ disabled: folderSpecs.disabled }),
+      opencode.scan({ force, disabled: folderSpecs.disabled, extra: folderSpecs.opencode }),
+      antigravity.scan({ disabled: folderSpecs.disabled, extra: folderSpecs.antigravity }),
+      pi.scan({ disabled: folderSpecs.disabled, extra: folderSpecs.pi }),
     ]);
     run.errors += opencodeRun.errors + piRun.errors;
     if (opencodeRun.changed || antigravityRun.changed || piRun.changed) run.changed = true;
@@ -199,9 +202,9 @@ export function createScanner({
       const { rows, latest } = folderCounts(folder, [...paths].map((path) => tables.get(path)).filter(Boolean));
       return publicFolder({ ...folder, files: folder.paths.size, records: rows, latestRecordAt: latest > -Infinity ? new Date(latest).toISOString() : null });
     });
-    statuses.push(publicFolder(opencodeRun.folder));
+    for (const folder of opencodeRun.folders ?? [opencodeRun.folder]) if (folder) statuses.push(publicFolder(folder));
     for (const folder of antigravityRun.folders) statuses.push(publicFolder(folder));
-    if (piRun.folder) statuses.push(publicFolder(piRun.folder));
+    for (const folder of piRun.folders ?? (piRun.folder ? [piRun.folder] : [])) statuses.push(publicFolder(folder));
     return {
       records,
       sources,

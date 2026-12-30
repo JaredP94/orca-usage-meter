@@ -424,3 +424,29 @@ test('the OpenCode folder follows HOME like the transcript roots', async () => {
   const found = await findOpencodeDbs({ fs: { readdir: async () => { const e = new Error('none'); e.code = 'ENOENT'; throw e; } }, platform: 'linux', env: { HOME: '/h' }, home: '/fallback' });
   assert.equal(found.dir, '/h/.local/share/opencode');
 });
+
+sqliteTest('OpenCode scans extra folders and direct .db files with source extra', async (t) => {
+  const base = await temp(t);
+  const extraDir = path.join(base, 'backup-opencode');
+  await fsp.mkdir(extraDir, { recursive: true });
+  const extraDb = path.join(extraDir, 'opencode.db');
+  createV2(extraDb, { sessions: [{ id: 's1', directory: '/w/extra' }], messages: [v2Message({ id: 'm1' })] });
+  const missingDir = path.join(base, 'missing-opencode');
+
+  const source = createOpencodeSource({ home: base, env: {} });
+  const result = await source.scan({ extra: [extraDir, missingDir] });
+  assert.equal(result.sources.length, 1);
+  assert.equal(result.sources[0].table.length, 1);
+  assert.deepEqual(
+    result.folders.filter((entry) => entry.source === 'extra').map((entry) => [entry.path, entry.state, entry.records]),
+    [[extraDir, 'ok', 1], [missingDir, 'warning', 0]],
+  );
+
+  const off = await source.scan({ extra: [extraDir], disabled: [extraDir] });
+  assert.equal(off.sources.length, 0);
+  assert.equal(off.folders.find((entry) => entry.path === extraDir).state, 'off');
+
+  const direct = await source.scan({ extra: [extraDb] });
+  assert.equal(direct.sources.length, 1);
+  assert.equal(direct.folders.find((entry) => entry.path === extraDb).source, 'extra');
+});

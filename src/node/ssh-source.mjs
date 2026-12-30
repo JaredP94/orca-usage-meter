@@ -4,7 +4,7 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { createClaudeParser, createCodexParser } from '../core/records.mjs';
+import { createClaudeParser, createCodexParser, createPiParser } from '../core/records.mjs';
 import { createRecordStore } from '../core/record-store.mjs';
 import { sessionKey } from '../core/sessions.mjs';
 import { NameDict } from '../core/table.mjs';
@@ -343,7 +343,7 @@ export function createSshSource({
       ? createOpencodeSshParser({ host: id, names, state })
       : kind === 'antigravity'
         ? createAntigravitySshParser({ host: id, names, sessionId: ctx?.sessionId ?? '', state })
-        : kind === 'claude' ? createClaudeParser(ctx, state, { names }) : createCodexParser(ctx, state, { names });
+        : kind === 'claude' ? createClaudeParser(ctx, state, { names }) : kind === 'pi' ? createPiParser(ctx, state, { names }) : createCodexParser(ctx, state, { names });
     if (state) {
       const table = parser.table();
       table.host.fill(names.id(id), 0, table.length);
@@ -406,7 +406,7 @@ export function createSshSource({
     for (const session of Array.isArray(sessions) ? sessions : []) {
       const provider = session?.provider;
       const sessionId = session?.id;
-      if ((provider !== 'claude' && provider !== 'codex') || typeof sessionId !== 'string' || !sessionId) continue;
+      if ((provider !== 'claude' && provider !== 'codex' && provider !== 'pi') || typeof sessionId !== 'string' || !sessionId) continue;
       const internal = `${provider}\u0000${sessionId}`;
       if (seen.has(internal)) continue;
       seen.add(internal);
@@ -419,8 +419,8 @@ export function createSshSource({
         requests.push({ provider, id: sessionId, internal, title: primary });
         continue;
       }
-      const paths = provider === 'claude' ? sessionEntryPaths('claude', sessionId) : [];
-      const version = provider === 'claude'
+      const paths = provider === 'claude' || provider === 'pi' ? sessionEntryPaths(provider, sessionId) : [];
+      const version = provider === 'claude' || provider === 'pi'
         ? paths.map((p) => `${p}:${files.get(p)?.key ?? ''}`).sort().join('|')
         : 'codex';
       const miss = titleMisses.get(internal);
@@ -431,9 +431,9 @@ export function createSshSource({
     if (pending.length) {
       const jobs = [];
       for (const request of pending) {
-        if (request.provider === 'claude') {
-          if (request.paths.length) for (const path of request.paths) jobs.push({ provider: 'claude', id: request.id, path });
-          else jobs.push({ provider: 'claude', id: request.id, path: '' });
+        if (request.provider === 'claude' || request.provider === 'pi') {
+          if (request.paths.length) for (const path of request.paths) jobs.push({ provider: request.provider, id: request.id, path });
+          else jobs.push({ provider: request.provider, id: request.id, path: '' });
         } else jobs.push({ provider: 'codex', id: request.id, path: '' });
       }
       const { stdout } = await exec(titleScript(jobs), undefined, readIdleTimeoutMs);
@@ -471,7 +471,7 @@ export function createSshSource({
     const ctx = entry.ctx ?? {};
     if (provider === 'opencode') return true;
     if (provider === 'antigravity') return String(ctx.sessionId ?? '').toLowerCase() === sessionId.toLowerCase();
-    if (provider === 'claude') {
+    if (provider === 'claude' || provider === 'pi') {
       if (ctx.sessionId === sessionId || String(ctx.sessionId ?? '').toLowerCase() === sessionId.toLowerCase()) return true;
     } else if (provider === 'codex') {
       const candidate = String(ctx.sessionId ?? '').toLowerCase();
@@ -495,7 +495,7 @@ export function createSshSource({
       const legacy = LEGACY_CACHE_VERSIONS.has(raw?.version);
       if ((raw?.version !== CACHE_VERSION && !legacy) || raw.host !== host || typeof raw.files !== 'object' || raw.files === null) return;
       for (const [p, e] of Object.entries(raw.files)) {
-        const validKind = e && (e.kind === 'claude' || e.kind === 'codex' || e.kind === 'opencode' || e.kind === 'antigravity');
+        const validKind = e && (e.kind === 'claude' || e.kind === 'codex' || e.kind === 'pi' || e.kind === 'opencode' || e.kind === 'antigravity');
         if (!validKind || !Number.isSafeInteger(e.offset) || e.offset < 0 || !e.state || typeof e.state !== 'object') continue;
         if (legacy && e.kind === 'codex') continue;
         files.set(p, { key: typeof e.key === 'string' ? e.key : null, offset: e.offset, kind: e.kind, ctx: { ...e.ctx, host: id }, state: e.state, parser: null });

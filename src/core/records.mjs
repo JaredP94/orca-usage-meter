@@ -12,7 +12,7 @@ export const CLAUDE_MARKERS = [CLAUDE_MARKER];
 export const CODEX_MARKERS = ['token_count', 'turn_context', 'session_meta', 'thread_settings_applied'];
 export const PI_MARKERS = ['"usage"', '"type":"session"', '"type": "session"'];
 // Bridges to other CLIs, whose usage is already in that CLI's own transcripts or database.
-const PI_BRIDGED_PROVIDERS = new Set(['claude-bridge', 'antigravity']);
+export const PI_BRIDGED_PROVIDERS = new Set(['claude-bridge', 'antigravity']);
 const TOTAL_KEYS = ['input_tokens', 'cached_input_tokens', 'output_tokens', 'reasoning_output_tokens', 'total_tokens'];
 const MIN_YEAR = 2020;
 

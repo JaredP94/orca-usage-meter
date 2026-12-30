@@ -1,5 +1,5 @@
 // Context needs only request counts and the sizes of new inputs, never file names or commands.
-import { claudeKey, claudeUsage, codexUsage, createCodexIdentity, yearCheck } from './records.mjs';
+import { PI_BRIDGED_PROVIDERS, claudeKey, claudeUsage, codexUsage, createCodexIdentity, yearCheck } from './records.mjs';
 
 const validYear = yearCheck();
 const timed = (ts) => typeof ts === 'string' && validYear(Date.parse(ts));
@@ -81,5 +81,60 @@ export function createCodexEvents(sessionId) {
       }
     }
     return [];
+  };
+}
+
+const piCount = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+
+export function createPiEvents() {
+  const seen = new Set();
+  return (row) => {
+    if (row.type === 'compaction') {
+      const chars = Number.isFinite(row.summaryChars) ? row.summaryChars : size(row.summary);
+      return chars > 0 ? [{ t: 'reset' }, arrival('compaction', chars)] : [{ t: 'reset' }];
+    }
+    if (row.type === 'branch_summary') {
+      const chars = Number.isFinite(row.summaryChars) ? row.summaryChars : size(row.summary);
+      return chars > 0 ? [arrival('compaction', chars)] : [];
+    }
+    if (row.type === 'custom_message') {
+      const chars = Number.isFinite(row.contentChars) ? row.contentChars : contentSize(row.content);
+      return chars > 0 ? [arrival('injected', chars)] : [];
+    }
+    if (row.type !== 'message') return [];
+    const msg = row.message;
+    if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return [];
+    if (msg.role === 'user' || msg.role === 'toolResult') {
+      if (Array.isArray(row.arrivals)) return row.arrivals.map(([bucket, chars]) => arrival(bucket, chars));
+      const bucket = msg.role === 'user' ? 'messages' : 'tools';
+      const chars = Number.isFinite(row.contentChars) ? row.contentChars : contentSize(msg.content);
+      return chars > 0 ? [arrival(bucket, chars)] : [];
+    }
+    if (msg.role !== 'assistant' || !msg.usage || typeof msg.usage !== 'object' || Array.isArray(msg.usage)) return [];
+    if (msg.stopReason === 'error' || msg.stopReason === 'aborted') return [];
+    if (PI_BRIDGED_PROVIDERS.has(String(msg.provider ?? '').toLowerCase())) return [];
+    const written = typeof row.timestamp === 'string' ? Date.parse(row.timestamp) : NaN;
+    const ms = !Number.isNaN(written) ? written : typeof msg.timestamp === 'number' ? msg.timestamp : NaN;
+    if (!validYear(ms)) return [];
+    const input = piCount(msg.usage.input);
+    const output = piCount(msg.usage.output);
+    const cacheRead = piCount(msg.usage.cacheRead);
+    const cacheWrite = piCount(msg.usage.cacheWrite);
+    const cacheWrite1h = Math.min(cacheWrite, piCount(msg.usage.cacheWrite1h));
+    if (input + output + cacheRead + cacheWrite === 0) return [];
+    const id = nonBlank(row.id);
+    if (id) {
+      const key = JSON.stringify(['pi', id, ms]);
+      if (seen.has(key)) return [];
+      seen.add(key);
+      if (seen.size > 5000) seen.delete(seen.values().next().value);
+    }
+    return [{
+      t: 'request',
+      ts: typeof row.timestamp === 'string' ? row.timestamp : new Date(ms).toISOString(),
+      ms,
+      model: nonBlank(msg.model) ?? 'unknown',
+      usage: { input, output, cacheRead, cacheWrite, cacheWrite1h },
+    }];
   };
 }
